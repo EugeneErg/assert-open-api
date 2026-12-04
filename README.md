@@ -90,6 +90,33 @@ Data are checked as `json_decode($json, true)` gives them, or as objects. A key 
 
 Assert has no rule for some keywords: `multipleOf`, `uniqueItems`, `prefixItems`, `patternProperties`, `additionalProperties` with a schema, `dependentRequired`, formats other than `email`, `idn-email`, `uuid`, `date` and `int32`... They are listed in `$import->unexpressed`, and the rule is then looser than the schema. `oneOf` is checked as `anyOf` and listed too. A schema that contains itself is checked down to the first repeat.
 
+## The rule as code
+
+`RulePrinter` writes a rule as the calls of Assert that build it, ready to put into your code and edit:
+
+```php
+use EugeneErg\AssertOpenApi\RulePrinter;
+
+echo (new RulePrinter())->print($import->rule);
+```
+
+```php
+Assert::that(Assert::value())
+    ->type('array|object')
+    ->rule(
+        Assert::all(
+            Assert::keys(Assert::value(), ['name'], ['tags']),
+            Assert::key('name')->optional()->isString()->length()->between(1, 50),
+            Assert::key('tags')
+                ->optional()
+                ->isArray()
+                ->each(Assert::that(Assert::value())->isString()->email()),
+        ),
+    )
+```
+
+The code uses `Assert` by its short name: put `use EugeneErg\Assert\Assert;` above it. Any rule built with the facade prints, not only imported ones; a callback or a rule class of your own has no code, and printing it throws a `LogicException`.
+
 ## Development
 
 ```bash

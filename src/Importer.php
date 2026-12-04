@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace EugeneErg\AssertOpenApi;
 
 use EugeneErg\Assert\Assert;
+use EugeneErg\Assert\Chain;
 use EugeneErg\Assert\Expressions\Ref;
 use EugeneErg\Assert\Rule;
-use EugeneErg\Assert\Rules\Sequence;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractConditionSchema;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractEnumSchema;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchema;
@@ -26,6 +26,8 @@ use Closure;
 /**
  * Turns a schema into rules, and notes what of the schema the rules cannot say.
  *
+ * The rules are chains, as one writes them by hand: Assert::key('age')->optional()->isInteger().
+ *
  * @internal
  */
 final class Importer
@@ -40,14 +42,13 @@ final class Importer
     private array $open = [];
 
     /**
-     * The rules of a schema for the value at $path from the current root.
+     * The chain with the rules of a schema added, or null when the schema adds none.
      *
-     * @param list<int|string> $path
+     * @param Chain            $chain  a chain over the value at $path
+     * @param list<int|string> $path   the path of the value from the current root
      * @param string           $prefix the path of the current root, as in messages: "items.*"
-     *
-     * @return list<Rule>
      */
-    public function rules(AbstractSchema $schema, array $path, string $prefix): array
+    public function chain(AbstractSchema $schema, Chain $chain, array $path, string $prefix): ?Chain
     {
         if ($schema instanceof DeferredSchema) {
             $schema = $schema->resolve();
@@ -58,161 +59,136 @@ final class Importer
         if (\in_array($id, $this->open, true)) {
             $this->skip($path, $prefix, '$ref', 'a schema that contains itself');
 
-            return [];
+            return null;
         }
 
         $this->open[] = $id;
-        $rules = [...$this->own($schema, $path, $prefix), ...$this->composition($schema, $path, $prefix)];
+        $result = $this->composition($schema, $this->own($schema, $chain, $path, $prefix), $path, $prefix);
         array_pop($this->open);
 
-        return $rules;
+        return \count($result->rules) === \count($chain->rules) ? null : $result;
     }
 
     /**
-     * Several rules as one: null when there are none.
+     * A chain over the value at $path, with no rules yet.
      *
-     * @param list<Rule> $rules
+     * @param list<int|string> $path
      */
-    public static function combine(array $rules): ?Rule
+    public static function start(array $path): Chain
     {
-        return $rules === [] ? null : Assert::all(...$rules);
+        return $path === [] ? Assert::that(Assert::value()) : Assert::key(...$path);
     }
 
     /**
      * A rule that holds for anything: what an empty schema says.
+     *
+     * @param list<int|string> $path
      */
-    public static function anything(Ref $subject): Rule
+    public static function anything(array $path): Rule
     {
-        return Assert::type($subject, 'mixed');
+        return self::start($path)->type('mixed');
     }
 
     /**
-     * The rules of the type of the schema and of its keywords.
+     * The type of the schema and its keywords.
      *
      * @param list<int|string> $path
-     *
-     * @return list<Rule>
      */
-    private function own(AbstractSchema $schema, array $path, string $prefix): array
+    private function own(AbstractSchema $schema, Chain $chain, array $path, string $prefix): Chain
     {
-        $subject = self::ref($path);
-
         if ($schema instanceof BooleanEnum) {
-            return [Assert::equal($subject, $schema->value)];
+            return $chain->equal($schema->value);
         }
 
         if ($schema instanceof AbstractEnumSchema) {
             $values = self::native($schema->enums);
 
-            return [Assert::in($subject, $schema->nullable ? [...$values, null] : $values)];
+            return $chain->in($schema->nullable ? [...$values, null] : $values);
         }
 
         $typed = match (true) {
-            $schema instanceof StringSchema => [Assert::isString($subject), $this->string($schema, $path, $prefix)],
-            $schema instanceof IntegerSchema => [Assert::isInteger($subject), $this->number($schema, $path, $prefix)],
-            $schema instanceof NumberSchema => [Assert::type($subject, 'int|float'), $this->number($schema, $path, $prefix)],
-            $schema instanceof BooleanSchema => [Assert::isBool($subject), []],
-            $schema instanceof NullSchema => [Assert::isNull($subject), []],
-            $schema instanceof ArraySchema => [Assert::isArray($subject), $this->array($schema, $path, $prefix)],
-            $schema instanceof ObjectSchema => [Assert::type($subject, 'array|object'), $this->object($schema, $path, $prefix)],
+            $schema instanceof StringSchema => ['string', fn(Chain $chain): Chain => $this->string($schema, $chain, $path, $prefix)],
+            $schema instanceof IntegerSchema => ['int', fn(Chain $chain): Chain => $this->number($schema, $chain, $path, $prefix)],
+            $schema instanceof NumberSchema => ['int|float', fn(Chain $chain): Chain => $this->number($schema, $chain, $path, $prefix)],
+            $schema instanceof BooleanSchema => ['bool', static fn(Chain $chain): Chain => $chain],
+            $schema instanceof NullSchema => ['null', static fn(Chain $chain): Chain => $chain],
+            $schema instanceof ArraySchema => ['array', fn(Chain $chain): Chain => $this->array($schema, $chain, $path, $prefix)],
+            $schema instanceof ObjectSchema => ['array|object', fn(Chain $chain): Chain => $this->object($schema, $chain, $path, $prefix)],
             default => null,
         };
 
         if ($typed === null) {
-            return [];
+            return $chain;
         }
 
-        [$type, $constraints] = [$typed[0], self::combine($typed[1])];
+        [$type, $constrain] = $typed;
 
         // a keyword without a declared type checks only values of its type
         if ($schema->type === null) {
-            return $constraints === null ? [] : [Assert::when($type, $constraints)];
+            $constrained = $constrain(self::start($path));
+
+            return $constrained->rules === [] ? $chain : $chain->rule(Assert::when(Assert::type(self::ref($path), $type), $constrained));
         }
 
-        $rule = $constraints === null ? $type : new Sequence($type, $constraints);
-
-        return [$schema->nullable && !$schema instanceof NullSchema ? Assert::when(Assert::not(Assert::isNull($subject)), $rule) : $rule];
+        return $constrain(($schema->nullable && !$schema instanceof NullSchema ? $chain->nullable() : $chain)->type($type));
     }
 
     /**
      * @param list<int|string> $path
-     *
-     * @return list<Rule>
      */
-    private function string(StringSchema $schema, array $path, string $prefix): array
+    private function string(StringSchema $schema, Chain $chain, array $path, string $prefix): Chain
     {
-        $subject = self::ref($path);
-        $rules = [];
-
-        if ($schema->minLength > 0) {
-            $rules[] = Assert::greaterThanOrEqual(Assert::length($subject), $schema->minLength);
-        }
-
-        if ($schema->maxLength !== null) {
-            $rules[] = Assert::lessThanOrEqual(Assert::length($subject), $schema->maxLength);
-        }
-
         if ($schema->pattern !== null) {
             // an ECMA pattern searches the string, as preg_match() does; only the delimiter needs escaping
-            $rules[] = Assert::matchesRegularExpression($subject, '~' . preg_replace('/(?<!\\\)((?:\\\\\\\)*)~/', '$1\~', $schema->pattern) . '~u');
+            $chain = $chain->matchesRegularExpression('~' . preg_replace('/(?<!\\\)((?:\\\\\\\)*)~/', '$1\~', $schema->pattern) . '~u');
         }
 
-        return [...$rules, ...$this->format($schema->format, $subject, $path, $prefix, [
-            'email' => static fn(Ref $subject): Rule => Assert::email($subject),
-            'idn-email' => static fn(Ref $subject): Rule => Assert::email($subject, true),
-            'uuid' => static fn(Ref $subject): Rule => Assert::uuid($subject),
-            'date' => static fn(Ref $subject): Rule => Assert::dateFormat($subject, 'Y-m-d'),
-        ])];
+        $chain = $this->format($schema->format, $chain, $path, $prefix, [
+            'email' => static fn(Chain $chain): Chain => $chain->email(),
+            'idn-email' => static fn(Chain $chain): Chain => $chain->email(true),
+            'uuid' => static fn(Chain $chain): Chain => $chain->uuid(),
+            'date' => static fn(Chain $chain): Chain => $chain->dateFormat('Y-m-d'),
+        ]);
+
+        return self::bounds($chain->length(), $schema->minLength, $schema->maxLength, $chain);
     }
 
     /**
      * @param list<int|string> $path
-     *
-     * @return list<Rule>
      */
-    private function number(IntegerSchema|NumberSchema $schema, array $path, string $prefix): array
+    private function number(IntegerSchema|NumberSchema $schema, Chain $chain, array $path, string $prefix): Chain
     {
-        $subject = self::ref($path);
-        $rules = [];
-
         if ($schema->minimum !== null) {
-            $rules[] = $schema->exclusiveMinimum ? Assert::greaterThan($subject, $schema->minimum) : Assert::greaterThanOrEqual($subject, $schema->minimum);
+            $chain = $schema->exclusiveMinimum ? $chain->greaterThan($schema->minimum) : $chain->greaterThanOrEqual($schema->minimum);
         }
 
         if ($schema->maximum !== null) {
-            $rules[] = $schema->exclusiveMaximum ? Assert::lessThan($subject, $schema->maximum) : Assert::lessThanOrEqual($subject, $schema->maximum);
+            $chain = $schema->exclusiveMaximum ? $chain->lessThan($schema->maximum) : $chain->lessThanOrEqual($schema->maximum);
         }
 
         if ($schema->multipleOf !== null) {
             $this->skip($path, $prefix, 'multipleOf', 'Assert has no rule for multiples');
         }
 
-        return [...$rules, ...$this->format($schema->format, $subject, $path, $prefix, [
-            'int32' => static fn(Ref $subject): Rule => Assert::between($subject, -2_147_483_648, 2_147_483_647),
-        ])];
+        return $this->format($schema->format, $chain, $path, $prefix, [
+            'int32' => static fn(Chain $chain): Chain => $chain->between(-2_147_483_648, 2_147_483_647),
+        ]);
     }
 
     /**
      * @param list<int|string> $path
-     *
-     * @return list<Rule>
      */
-    private function array(ArraySchema $schema, array $path, string $prefix): array
+    private function array(ArraySchema $schema, Chain $chain, array $path, string $prefix): Chain
     {
-        $subject = self::ref($path);
-        $rules = $this->count($schema->minItems, $schema->maxItems, $subject);
         $elements = self::label([...$path, '*'], $prefix);
+        $items = $schema->items === null ? null : $this->chain($schema->items, self::start([]), [], $elements);
 
-        if ($schema->items !== null) {
-            $items = self::combine($this->rules($schema->items, [], $elements));
-
-            if ($items !== null) {
-                $rules[] = Assert::each($subject, $items);
-            }
+        if ($items !== null) {
+            $chain = $chain->each($items);
         }
 
         if ($schema->contains !== null) {
-            $rules[] = Assert::some($subject, self::combine($this->rules($schema->contains, [], $elements)) ?? self::anything(Assert::value()));
+            $chain = $chain->some($this->chain($schema->contains, self::start([]), [], $elements) ?? self::anything([]));
         }
 
         foreach ([
@@ -227,19 +203,15 @@ final class Importer
             }
         }
 
-        return $rules;
+        return self::bounds($chain->count(), $schema->minItems, $schema->maxItems, $chain);
     }
 
     /**
      * @param list<int|string> $path
-     *
-     * @return list<Rule>
      */
-    private function object(ObjectSchema $schema, array $path, string $prefix): array
+    private function object(ObjectSchema $schema, Chain $chain, array $path, string $prefix): Chain
     {
-        $subject = self::ref($path);
-        $rules = $this->count($schema->minProperties, $schema->maxProperties, $subject);
-        $required = $optional = [];
+        $rules = $required = $optional = [];
 
         foreach ($schema->properties->items as $key => $property) {
             if ($property->required) {
@@ -253,23 +225,22 @@ final class Importer
         $closed = $schema->additionalProperties === false && $schema->patternProperties->items === [];
 
         if ($closed) {
-            $rules[] = Assert::keys($subject, $required, $optional);
+            $rules[] = Assert::keys(self::ref($path), $required, $optional);
         }
 
         foreach ($schema->properties->items as $key => $property) {
             $at = [...$path, $key];
-            $body = self::combine($this->rules($property->schema, $at, $prefix));
-
             // a key that may be missing is checked only when present; keys() has reported a missing one already
-            if ($property->required && !$closed) {
-                $rules[] = $body === null ? Assert::exists(self::ref($at)) : new Sequence(Assert::exists(self::ref($at)), $body);
-            } elseif ($body !== null) {
-                $rules[] = Assert::optional(self::ref($at), $body);
+            $start = $property->required && !$closed ? self::start($at)->exists() : self::start($at)->optional();
+            $rule = $this->chain($property->schema, $start, $at, $prefix) ?? ($start->optional ? null : $start);
+
+            if ($rule !== null) {
+                $rules[] = $rule;
             }
         }
 
         foreach ($schema->required->items as $key) {
-            $rules[] = Assert::exists(self::ref([...$path, $key]));
+            $rules[] = self::start([...$path, $key])->exists();
         }
 
         foreach ([
@@ -285,66 +256,56 @@ final class Importer
             }
         }
 
-        return $rules;
+        $rule = self::all($rules);
+
+        return self::bounds($chain->count(), $schema->minProperties, $schema->maxProperties, $rule === null ? $chain : $chain->rule($rule));
     }
 
     /**
-     * @return list<Rule>
+     * The chain with the bounds of a length or a count added; the measured chain is used only when there are bounds.
      */
-    private function count(int $min, ?int $max, Ref $subject): array
+    private static function bounds(Chain $measured, int $min, ?int $max, Chain $chain): Chain
     {
-        $rules = [];
-
-        if ($min > 0) {
-            $rules[] = Assert::greaterThanOrEqual(Assert::count($subject), $min);
-        }
-
-        if ($max !== null) {
-            $rules[] = Assert::lessThanOrEqual(Assert::count($subject), $max);
-        }
-
-        return $rules;
+        return match (true) {
+            $min > 0 && $max !== null => $measured->between($min, $max),
+            $min > 0 => $measured->greaterThanOrEqual($min),
+            $max !== null => $measured->lessThanOrEqual($max),
+            default => $chain,
+        };
     }
 
     /**
-     * @param list<int|string>                  $path
-     * @param array<string, Closure(Ref): Rule> $known
-     *
-     * @return list<Rule>
+     * @param list<int|string>                     $path
+     * @param array<string, Closure(Chain): Chain> $known
      */
-    private function format(?string $format, Ref $subject, array $path, string $prefix, array $known): array
+    private function format(?string $format, Chain $chain, array $path, string $prefix, array $known): Chain
     {
         if ($format === null || \in_array($format, self::ANNOTATIONS, true)) {
-            return [];
+            return $chain;
         }
 
         if (isset($known[$format])) {
-            return [$known[$format]($subject)];
+            return $known[$format]($chain);
         }
 
         $this->skip($path, $prefix, 'format', 'Assert has no rule for the format ' . $format);
 
-        return [];
+        return $chain;
     }
 
     /**
-     * anyOf, allOf, oneOf, not and if/then/else.
+     * allOf, anyOf, oneOf, not and if/then/else.
      *
      * @param list<int|string> $path
-     *
-     * @return list<Rule>
      */
-    private function composition(AbstractSchema $schema, array $path, string $prefix): array
+    private function composition(AbstractSchema $schema, Chain $chain, array $path, string $prefix): Chain
     {
         if (!$schema instanceof AbstractConditionSchema) {
-            return [];
+            return $chain;
         }
 
-        $subject = self::ref($path);
-        $rules = [];
-
         foreach ($schema->allOf->items as $part) {
-            $rules = [...$rules, ...$this->rules($part, $path, $prefix)];
+            $chain = $this->chain($part, $chain, $path, $prefix) ?? $chain;
         }
 
         foreach (['anyOf' => $schema->anyOf->items, 'oneOf' => $schema->oneOf->items] as $keyword => $alternatives) {
@@ -356,27 +317,27 @@ final class Importer
                 $this->skip($path, $prefix, 'oneOf', 'checked as anyOf: that only one alternative holds is not');
             }
 
-            $rules[] = Assert::any(...array_map(
-                fn(AbstractSchema $alternative): Rule => self::combine($this->rules($alternative, $path, $prefix)) ?? self::anything($subject),
+            $chain = $chain->rule(Assert::any(...array_map(
+                fn(AbstractSchema $alternative): Rule => $this->chain($alternative, self::start($path), $path, $prefix) ?? self::anything($path),
                 $alternatives,
-            ));
+            )));
         }
 
         // a part left out of "not" or of a condition would turn the rule around: then the whole of it is left out
         if ($schema->not !== null && ($not = $this->whole($schema->not, $path, $prefix, 'not')) !== null) {
-            $rules[] = Assert::not($not);
+            $chain = $chain->rule(Assert::not($not));
         }
 
         if ($schema->if !== null && ($schema->then !== null || $schema->else !== null)
             && ($condition = $this->whole($schema->if, $path, $prefix, 'if')) !== null) {
-            $rules[] = Assert::when(
+            $chain = $chain->rule(Assert::when(
                 $condition,
-                self::combine($schema->then === null ? [] : $this->rules($schema->then, $path, $prefix)) ?? self::anything($subject),
-                $schema->else === null ? null : self::combine($this->rules($schema->else, $path, $prefix)),
-            );
+                ($schema->then === null ? null : $this->chain($schema->then, self::start($path), $path, $prefix)) ?? self::anything($path),
+                $schema->else === null ? null : $this->chain($schema->else, self::start($path), $path, $prefix),
+            ));
         }
 
-        return $rules;
+        return $chain;
     }
 
     /**
@@ -387,7 +348,7 @@ final class Importer
     private function whole(AbstractSchema $schema, array $path, string $prefix, string $keyword): ?Rule
     {
         $before = \count($this->unexpressed);
-        $rule = self::combine($this->rules($schema, $path, $prefix));
+        $rule = $this->chain($schema, self::start($path), $path, $prefix);
 
         if (\count($this->unexpressed) !== $before) {
             $this->skip($path, $prefix, $keyword, 'a part of it has no rule, and without that part it would check the opposite');
@@ -395,7 +356,19 @@ final class Importer
             return null;
         }
 
-        return $rule ?? self::anything(self::ref($path));
+        return $rule ?? self::anything($path);
+    }
+
+    /**
+     * @param list<Rule> $rules
+     */
+    private static function all(array $rules): ?Rule
+    {
+        return match (\count($rules)) {
+            0 => null,
+            1 => $rules[0],
+            default => Assert::all(...$rules),
+        };
     }
 
     /**
