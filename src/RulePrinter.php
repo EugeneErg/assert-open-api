@@ -62,11 +62,13 @@ final readonly class RulePrinter
     ];
 
     /**
+     * @param int $indent the column the code starts at: lines that follow are indented from it
+     *
      * @throws LogicException for a rule that has no code: a callback, a rule class of one's own
      */
-    public function print(Rule $rule): string
+    public function print(Rule $rule, int $indent = 0): string
     {
-        return self::rule($rule)->render();
+        return self::rule($rule)->render($indent);
     }
 
     private static function rule(Rule $rule): Code
