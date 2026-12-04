@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi;
 
-use EugeneErg\Assert\Assert;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchema;
 
 /**
@@ -18,7 +17,7 @@ final readonly class SchemaImporter
     public function import(AbstractSchema $schema): Import
     {
         $importer = new Importer();
-        $rule = Importer::combine($importer->rules($schema, [], '')) ?? Importer::anything(Assert::value());
+        $rule = $importer->chain($schema, Importer::start([]), [], '') ?? Importer::anything([]);
 
         return new Import($rule, $importer->unexpressed);
     }

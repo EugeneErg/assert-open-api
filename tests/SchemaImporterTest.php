@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace EugeneErg\AssertOpenApi\Tests;
 
 use EugeneErg\Assert\Violation;
+use EugeneErg\Assert\Rule;
+use EugeneErg\AssertOpenApi\Code;
 use EugeneErg\AssertOpenApi\Import;
 use EugeneErg\AssertOpenApi\Importer;
+use EugeneErg\AssertOpenApi\RulePrinter;
 use EugeneErg\AssertOpenApi\SchemaImporter;
 use EugeneErg\AssertOpenApi\Unexpressed;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchema;
@@ -23,6 +26,8 @@ use stdClass;
 #[CoversClass(Importer::class)]
 #[CoversClass(Import::class)]
 #[CoversClass(Unexpressed::class)]
+#[CoversClass(RulePrinter::class)]
+#[CoversClass(Code::class)]
 final class SchemaImporterTest extends TestCase
 {
     /**
@@ -34,12 +39,17 @@ final class SchemaImporterTest extends TestCase
     public function testImports(array|stdClass $schema, array $cases, array $unexpressed = [], string $version = '3.1.1'): void
     {
         $import = (new SchemaImporter())->import(self::read($schema, $version));
+        // the rule written as code and built again checks the same
+        $printed = eval('use EugeneErg\Assert\Assert; return ' . (new RulePrinter())->print($import->rule) . ';');
+        self::assertInstanceOf(Rule::class, $printed);
 
         foreach ($cases as [$data, $violations]) {
-            self::assertSame($violations, array_map(
-                static fn(Violation $violation): string => implode('.', $violation->path) . ': ' . $violation->message,
-                $import->rule->violations($data),
-            ), (string) json_encode($data));
+            foreach ([$import->rule, $printed] as $rule) {
+                self::assertSame($violations, array_map(
+                    static fn(Violation $violation): string => implode('.', $violation->path) . ': ' . $violation->message,
+                    $rule->violations($data),
+                ), (string) json_encode($data));
+            }
         }
 
         self::assertSame($unexpressed, array_map(
@@ -86,9 +96,13 @@ final class SchemaImporterTest extends TestCase
 
         // strings
 
+        yield 'a least length' => [['type' => 'string', 'minLength' => 2], [['ab', []], ['a', [': length of value must be greater than or equal to 2']]]];
+
+        yield 'a greatest length' => [['type' => 'string', 'maxLength' => 2], [['ab', []], ['abc', [': length of value must be less than or equal to 2']]]];
+
         yield 'lengths' => [
             ['type' => 'string', 'minLength' => 2, 'maxLength' => 3],
-            [['ab', []], ['abc', []], ['a', [': length of value must be greater than or equal to 2']], ['abcd', [': length of value must be less than or equal to 3']], [1, [': value must be of type string, int given']]],
+            [['ab', []], ['abc', []], ['a', [': length of value must be greater than or equal to 2 and less than or equal to 3']], ['abcd', [': length of value must be greater than or equal to 2 and less than or equal to 3']], [1, [': value must be of type string, int given']]],
         ];
 
         yield 'a pattern' => [
@@ -163,7 +177,7 @@ final class SchemaImporterTest extends TestCase
 
         yield 'items' => [
             ['type' => 'array', 'items' => ['type' => 'string'], 'minItems' => 1, 'maxItems' => 2],
-            [[['a'], []], [[], [': count of value must be greater than or equal to 1']], [['a', 'b', 'c'], [': count of value must be less than or equal to 2']], [['a', 1], ['1: [1] must be of type string, int given']]],
+            [[['a'], []], [[], [': count of value must be greater than or equal to 1 and less than or equal to 2']], [['a', 'b', 'c'], [': count of value must be greater than or equal to 1 and less than or equal to 2']], [['a', 1], ['1: [1] must be of type string, int given']]],
         ];
 
         yield 'items that say nothing' => [['type' => 'array', 'items' => new stdClass()], [[[1, 'a'], []]]];
@@ -238,7 +252,7 @@ final class SchemaImporterTest extends TestCase
 
         yield 'property counts' => [
             ['type' => 'object', 'minProperties' => 1, 'maxProperties' => 1],
-            [[['a' => 1], []], [[], [': count of value must be greater than or equal to 1']], [['a' => 1, 'b' => 2], [': count of value must be less than or equal to 1']]],
+            [[['a' => 1], []], [[], [': count of value must be greater than or equal to 1 and less than or equal to 1']], [['a' => 1, 'b' => 2], [': count of value must be greater than or equal to 1 and less than or equal to 1']]],
         ];
 
         yield 'nested properties' => [
@@ -373,6 +387,47 @@ final class SchemaImporterTest extends TestCase
             [[['next' => 1], []], [1, [': value must be of type array|object, int given']]],
             [['next', '$ref', 'a schema that contains itself']],
         ];
+    }
+
+    public function testWritesTheRuleAsCode(): void
+    {
+        $import = (new SchemaImporter())->import(self::read([
+            'type' => 'object',
+            'required' => ['name'],
+            'additionalProperties' => false,
+            'properties' => [
+                'name' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 50],
+                'tags' => ['type' => 'array', 'items' => ['type' => 'string', 'format' => 'email']],
+                'address' => ['type' => 'object', 'properties' => ['zip' => ['type' => 'string', 'pattern' => '^\d{5}$']]],
+            ],
+        ], '3.1.1'));
+
+        self::assertSame(
+            <<<'PHP'
+                Assert::that(Assert::value())
+                    ->type('array|object')
+                    ->rule(
+                        Assert::all(
+                            Assert::keys(Assert::value(), ['name'], ['tags', 'address']),
+                            Assert::key('name')->optional()->isString()->length()->between(1, 50),
+                            Assert::key('tags')
+                                ->optional()
+                                ->isArray()
+                                ->each(Assert::that(Assert::value())->isString()->email()),
+                            Assert::key('address')
+                                ->optional()
+                                ->type('array|object')
+                                ->rule(
+                                    Assert::key('address', 'zip')
+                                        ->optional()
+                                        ->isString()
+                                        ->matchesRegularExpression('~^\\d{5}$~u'),
+                                ),
+                        ),
+                    )
+                PHP,
+            (new RulePrinter())->print($import->rule),
+        );
     }
 
     /**
