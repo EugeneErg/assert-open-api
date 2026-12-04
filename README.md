@@ -1,6 +1,6 @@
 # eugene-erg/assert-open-api
 
-Rules of [eugene-erg/assert](https://github.com/EugeneErg/Assert) as OpenAPI schemas of [eugene-erg/open-api](https://github.com/EugeneErg/open-api): write the validation once, and the documentation follows from it.
+Rules of [eugene-erg/assert](https://github.com/EugeneErg/Assert) and OpenAPI schemas of [eugene-erg/open-api](https://github.com/EugeneErg/open-api), one from the other: write the validation and get the documentation, or take the documentation and get the validation.
 
 ```bash
 composer require eugene-erg/assert-open-api
@@ -72,6 +72,23 @@ foreach ($export->unexpressed as $item) {
 ```
 
 The schema is then looser than the rule. A rule left out of `not` or of the condition of `when` would turn that around, so the whole `not` or `when` is left out instead.
+
+## From a schema to a rule
+
+```php
+use EugeneErg\AssertOpenApi\SchemaImporter;
+use EugeneErg\OpenApi\Reader;
+
+$openapi = Reader::readAll(['openapi.json' => file_get_contents('openapi.json')])['openapi.json'];
+$import = (new SchemaImporter())->import($openapi->components->schemas->items['User']);
+
+$import->rule->violations($data);  // the data checked against the schema
+$import->unexpressed;              // what of the schema the rule could not say
+```
+
+Data are checked as `json_decode($json, true)` gives them, or as objects. A key that is not required is checked only when present; with `additionalProperties: false` other keys are reported. A keyword without a declared type checks only values of its type, as JSON Schema says: `{"minLength": 2}` lets `5` through.
+
+Assert has no rule for some keywords: `multipleOf`, `uniqueItems`, `prefixItems`, `patternProperties`, `additionalProperties` with a schema, `dependentRequired`, formats other than `email`, `idn-email`, `uuid`, `date` and `int32`... They are listed in `$import->unexpressed`, and the rule is then looser than the schema. `oneOf` is checked as `anyOf` and listed too. A schema that contains itself is checked down to the first repeat.
 
 ## Development
 

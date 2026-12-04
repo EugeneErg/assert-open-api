@@ -1,0 +1,400 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EugeneErg\AssertOpenApi\Tests;
+
+use EugeneErg\Assert\Violation;
+use EugeneErg\AssertOpenApi\Import;
+use EugeneErg\AssertOpenApi\Importer;
+use EugeneErg\AssertOpenApi\SchemaImporter;
+use EugeneErg\AssertOpenApi\Unexpressed;
+use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchema;
+use EugeneErg\OpenApi\Reader;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use stdClass;
+
+/**
+ * @internal
+ */
+#[CoversClass(SchemaImporter::class)]
+#[CoversClass(Importer::class)]
+#[CoversClass(Import::class)]
+#[CoversClass(Unexpressed::class)]
+final class SchemaImporterTest extends TestCase
+{
+    /**
+     * @param array<mixed>|stdClass               $schema
+     * @param list<array{mixed, list<string>}>    $cases
+     * @param list<array{string, string, string}> $unexpressed
+     */
+    #[DataProvider('provideImportsCases')]
+    public function testImports(array|stdClass $schema, array $cases, array $unexpressed = [], string $version = '3.1.1'): void
+    {
+        $import = (new SchemaImporter())->import(self::read($schema, $version));
+
+        foreach ($cases as [$data, $violations]) {
+            self::assertSame($violations, array_map(
+                static fn(Violation $violation): string => implode('.', $violation->path) . ': ' . $violation->message,
+                $import->rule->violations($data),
+            ), (string) json_encode($data));
+        }
+
+        self::assertSame($unexpressed, array_map(
+            static fn(Unexpressed $item): array => [$item->path, $item->rule, $item->reason],
+            $import->unexpressed,
+        ));
+    }
+
+    /**
+     * Each case: the schema, data with the violations they give ("path: message"), what stayed out.
+     *
+     * @return iterable<string, array{0: array<mixed>|stdClass, 1: list<array{mixed, list<string>}>, 2?: list<array{string, string, string}>, 3?: string}>
+     */
+    public static function provideImportsCases(): iterable
+    {
+        yield 'an empty schema' => [new stdClass(), [[null, []], [[1], []]]];
+
+        // types
+
+        yield 'a string' => [['type' => 'string'], [['a', []], [1, [': value must be of type string, int given']], [null, [': value must be of type string, null given']]]];
+
+        yield 'an integer' => [['type' => 'integer'], [[1, []], [1.5, [': value must be of type int, float given']]]];
+
+        yield 'a number' => [['type' => 'number'], [[1, []], [1.5, []], ['1', [': value must be of type int|float, string given']]]];
+
+        yield 'a boolean' => [['type' => 'boolean'], [[false, []], [0, [': value must be of type bool, int given']]]];
+
+        yield 'null' => [['type' => 'null'], [[null, []], [0, [': value must be of type null, int given']]]];
+
+        yield 'an array' => [['type' => 'array'], [[[1], []], ['a', [': value must be of type array, string given']]]];
+
+        yield 'an object' => [['type' => 'object'], [[['a' => 1], []], [new stdClass(), []], [1, [': value must be of type array|object, int given']]]];
+
+        yield 'nullable in 3.1' => [['type' => ['string', 'null'], 'minLength' => 2], [[null, []], ['ab', []], ['a', [': length of value must be greater than or equal to 2']]]];
+
+        yield 'nullable in 3.0' => [['type' => 'string', 'nullable' => true], [[null, []], [1, [': value must be of type string, int given']]], [], '3.0.3'];
+
+        yield 'nullable null' => [['type' => 'null', 'nullable' => true], [[null, []], [1, [': value must be of type null, int given']]], [], '3.0.3'];
+
+        yield 'several types' => [
+            ['type' => ['string', 'integer']],
+            [['a', []], [1, []], [1.5, [': value must be of type string, float given or value must be of type int, float given']]],
+        ];
+
+        // strings
+
+        yield 'lengths' => [
+            ['type' => 'string', 'minLength' => 2, 'maxLength' => 3],
+            [['ab', []], ['abc', []], ['a', [': length of value must be greater than or equal to 2']], ['abcd', [': length of value must be less than or equal to 3']], [1, [': value must be of type string, int given']]],
+        ];
+
+        yield 'a pattern' => [
+            ['type' => 'string', 'pattern' => '^[a-z/]+~\~\\\~$'],
+            [['ab/~~\~', []], ['AB~~\~', [': value must match "~^[a-z/]+\~\~\\\\\~$~u"']]],
+        ];
+
+        yield 'a pattern searches' => [['type' => 'string', 'pattern' => 'b'], [['abc', []], ['ac', [': value must match "~b~u"']]]];
+
+        yield 'an email' => [['type' => 'string', 'format' => 'email'], [['a@b.c', []], ['a', [': value must be an email address']]]];
+
+        yield 'an international email' => [['type' => 'string', 'format' => 'idn-email'], [['jö@b.c', []], ['a', [': value must be an email address']]]];
+
+        yield 'a uuid' => [['type' => 'string', 'format' => 'uuid'], [['123e4567-e89b-12d3-a456-426614174000', []], ['a', [': value must be a UUID']]]];
+
+        yield 'a date' => [['type' => 'string', 'format' => 'date'], [['2026-12-04', []], ['2026-02-30', [': value must be a date in the format Y-m-d']]]];
+
+        yield 'a format that only describes' => [['type' => 'string', 'format' => 'password'], [['a', []]]];
+
+        yield 'a format without a rule' => [
+            ['type' => 'string', 'format' => 'date-time'],
+            [['a', []]],
+            [['', 'format', 'Assert has no rule for the format date-time']],
+        ];
+
+        yield 'string keywords without a type' => [
+            ['minLength' => 2],
+            [['ab', []], [1, []], ['a', [': length of value must be greater than or equal to 2']]],
+        ];
+
+        yield 'a format without a type' => [['format' => 'password'], [[1, []]]];
+
+        // numbers
+
+        yield 'bounds' => [
+            ['type' => 'integer', 'minimum' => 1, 'maximum' => 3],
+            [[1, []], [3, []], [0, [': value must be greater than or equal to 1']], [4, [': value must be less than or equal to 3']]],
+        ];
+
+        yield 'exclusive bounds in 3.1' => [
+            ['type' => 'number', 'exclusiveMinimum' => 1, 'exclusiveMaximum' => 3],
+            [[2, []], [1, [': value must be greater than 1']], [3, [': value must be less than 3']]],
+        ];
+
+        yield 'exclusive bounds in 3.0' => [
+            ['type' => 'number', 'minimum' => 1, 'exclusiveMinimum' => true, 'maximum' => 3, 'exclusiveMaximum' => true],
+            [[2, []], [1, [': value must be greater than 1']], [3, [': value must be less than 3']]],
+            [],
+            '3.0.3',
+        ];
+
+        yield 'int32' => [
+            ['type' => 'integer', 'format' => 'int32'],
+            [[-2_147_483_648, []], [2_147_483_647, []], [2_147_483_648, [': value must be greater than or equal to -2147483648 and less than or equal to 2147483647']]],
+        ];
+
+        yield 'int64' => [['type' => 'integer', 'format' => 'int64'], [[PHP_INT_MAX, []]]];
+
+        yield 'a multiple' => [
+            ['type' => 'integer', 'multipleOf' => 2],
+            [[3, []]],
+            [['', 'multipleOf', 'Assert has no rule for multiples']],
+        ];
+
+        yield 'a number format without a rule' => [
+            ['type' => 'number', 'format' => 'decimal'],
+            [[1, []]],
+            [['', 'format', 'Assert has no rule for the format decimal']],
+        ];
+
+        // arrays
+
+        yield 'items' => [
+            ['type' => 'array', 'items' => ['type' => 'string'], 'minItems' => 1, 'maxItems' => 2],
+            [[['a'], []], [[], [': count of value must be greater than or equal to 1']], [['a', 'b', 'c'], [': count of value must be less than or equal to 2']], [['a', 1], ['1: [1] must be of type string, int given']]],
+        ];
+
+        yield 'items that say nothing' => [['type' => 'array', 'items' => new stdClass()], [[[1, 'a'], []]]];
+
+        yield 'contains' => [
+            ['type' => 'array', 'contains' => ['type' => 'integer']],
+            [[['a', 1], []], [['a'], [': [0] must be of type int, string given']]],
+        ];
+
+        yield 'contains anything' => [['type' => 'array', 'contains' => new stdClass()], [[[null], []], [[], [': value must contain at least one element']]]];
+
+        yield 'array keywords without a rule' => [
+            ['type' => 'array', 'uniqueItems' => true, 'prefixItems' => [['type' => 'string']], 'contains' => new stdClass(), 'minContains' => 2, 'maxContains' => 3, 'unevaluatedItems' => false],
+            [[[1, 1], []]],
+            [
+                ['', 'uniqueItems', 'Assert has no rule for it'],
+                ['', 'prefixItems', 'Assert has no rule for it'],
+                ['', 'minContains', 'Assert has no rule for it'],
+                ['', 'maxContains', 'Assert has no rule for it'],
+                ['', 'unevaluatedItems', 'Assert has no rule for it'],
+            ],
+            '3.1.1',
+        ];
+
+        yield 'items of items' => [
+            ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['tags' => ['type' => 'array', 'items' => ['type' => 'integer', 'multipleOf' => 2]]]]],
+            [[[['tags' => [1]]], []]],
+            [['*.tags.*', 'multipleOf', 'Assert has no rule for multiples']],
+        ];
+
+        // objects
+
+        yield 'properties' => [
+            ['type' => 'object', 'required' => ['id', 'name'], 'properties' => ['id' => ['type' => 'integer'], 'name' => new stdClass(), 'note' => ['type' => 'string'], 'any' => new stdClass()]],
+            [
+                [['id' => 1, 'name' => null], []],
+                [['id' => 1, 'name' => 'a', 'note' => 'b', 'other' => 1], []],
+                [[], ['id: id must exist', 'name: name must exist']],
+                [['id' => 'a', 'name' => 1, 'note' => 1], ['id: id must be of type int, string given', 'note: note must be of type string, int given']],
+            ],
+        ];
+
+        yield 'required keys not described' => [
+            ['type' => 'object', 'required' => ['id'], 'additionalProperties' => true],
+            [[['id' => null], []], [[], ['id: id must exist']]],
+            [],
+            '3.0.3',
+        ];
+
+        yield 'closed properties' => [
+            ['type' => 'object', 'required' => ['id'], 'additionalProperties' => false, 'properties' => ['id' => ['type' => 'integer'], 'note' => ['type' => 'string']]],
+            [
+                [['id' => 1], []],
+                [['id' => 1, 'note' => 'a'], []],
+                [['note' => 1], ['id: id must exist', 'note: note must be of type string, int given']],
+                [['id' => 'a', 'x' => 1], ['x: x must not exist', 'id: id must be of type int, string given']],
+            ],
+        ];
+
+        yield 'closed, with patterns' => [
+            ['type' => 'object', 'required' => ['x1'], 'additionalProperties' => false, 'patternProperties' => ['^x' => new stdClass()]],
+            [[['x1' => 1, 'x2' => 2], []], [[], ['x1: x1 must exist']]],
+            [['', 'patternProperties', 'Assert has no rule for it']],
+        ];
+
+        yield 'closed with nothing' => [['type' => 'object', 'additionalProperties' => false], [[[], []], [['a' => 1], ['a: a must not exist']]]];
+
+        yield 'nested required keys not described' => [
+            ['type' => 'object', 'properties' => ['a' => ['type' => 'object', 'required' => ['b']]]],
+            [[['a' => ['b' => 1]], []], [['b' => 1, 'a' => []], ['a.b: a.b must exist']]],
+        ];
+
+        yield 'property counts' => [
+            ['type' => 'object', 'minProperties' => 1, 'maxProperties' => 1],
+            [[['a' => 1], []], [[], [': count of value must be greater than or equal to 1']], [['a' => 1, 'b' => 2], [': count of value must be less than or equal to 1']]],
+        ];
+
+        yield 'nested properties' => [
+            ['type' => 'object', 'properties' => ['a' => ['type' => 'object', 'required' => ['b'], 'properties' => ['b' => ['type' => 'string']]]]],
+            [[[], []], [['a' => []], ['a.b: a.b must exist']], [['a' => ['b' => 1]], ['a.b: a.b must be of type string, int given']]],
+        ];
+
+        yield 'a property named as an integer' => [
+            ['type' => 'object', 'required' => ['7'], 'properties' => ['7' => ['type' => 'string']]],
+            [[[7 => 'a'], []], [[7 => 1], ['7: [7] must be of type string, int given']]],
+        ];
+
+        yield 'object keywords without a rule' => [
+            [
+                'type' => 'object',
+                'additionalProperties' => ['type' => 'string'],
+                'patternProperties' => ['^x' => ['type' => 'string']],
+                'propertyNames' => ['maxLength' => 3],
+                'dependentRequired' => ['a' => ['b']],
+                'dependentSchemas' => ['a' => ['required' => ['c']]],
+                'unevaluatedProperties' => false,
+            ],
+            [[['a' => 1], []]],
+            [
+                ['', 'additionalProperties', 'Assert has no rule for it'],
+                ['', 'patternProperties', 'Assert has no rule for it'],
+                ['', 'propertyNames', 'Assert has no rule for it'],
+                ['', 'dependentRequired', 'Assert has no rule for it'],
+                ['', 'dependentSchemas', 'Assert has no rule for it'],
+                ['', 'unevaluatedProperties', 'Assert has no rule for it'],
+            ],
+        ];
+
+        yield 'object keywords without a type' => [
+            ['required' => ['a'], 'properties' => ['a' => new stdClass()]],
+            [[1, []], [[], ['a: a must exist']]],
+        ];
+
+        // enums
+
+        yield 'an enum' => [['enum' => ['a', 1]], [['a', []], [1, []], [null, [': value must be one of ["a", 1]']]]];
+
+        yield 'a nullable enum' => [['type' => ['string', 'null'], 'enum' => ['a', null]], [[null, []], ['b', [': value must be one of ["a", null]']]]];
+
+        yield 'a nullable enum in 3.0' => [['type' => 'string', 'nullable' => true, 'enum' => ['a', 'b']], [[null, []], ['b', []], ['c', [': value must be one of ["a", "b", null]']]], [], '3.0.3'];
+
+        yield 'a const' => [['const' => true], [[true, []], [false, [': value must be identical to true']]]];
+
+        yield 'an enum of arrays' => [['enum' => [[1, 2], ['a' => 1]]], [[[1, 2], []], [['a' => 1], []], [[2, 1], [': value must be one of [[1, 2], {"a": 1}]']]]];
+
+        // compositions
+
+        yield 'all of' => [
+            ['allOf' => [['type' => 'string'], ['minLength' => 2]]],
+            [['ab', []], [1, [': value must be of type string, int given']], ['a', [': length of value must be greater than or equal to 2']]],
+        ];
+
+        yield 'all of, several rules in a part' => [
+            ['allOf' => [['minLength' => 2, 'not' => ['const' => 'ab']], ['maxLength' => 3]]],
+            [['abc', []], ['ab', [': value must not be one of ["ab"]']], ['a', [': length of value must be greater than or equal to 2']], ['abcd', [': length of value must be less than or equal to 3']]],
+        ];
+
+        yield 'any of' => [
+            ['anyOf' => [['type' => 'string'], ['type' => 'integer', 'minimum' => 5]]],
+            [['a', []], [5, []], [1, [': value must be of type string, int given or value must be greater than or equal to 5']]],
+        ];
+
+        yield 'any of anything' => [['anyOf' => [['type' => 'string'], new stdClass()]], [[1, []]]];
+
+        yield 'one of' => [
+            ['oneOf' => [['type' => 'string'], ['type' => 'integer']]],
+            [['a', []], [1.5, [': value must be of type string, float given or value must be of type int, float given']]],
+            [['', 'oneOf', 'checked as anyOf: that only one alternative holds is not']],
+        ];
+
+        yield 'not' => [['not' => ['type' => 'string']], [[1, []], ['a', [': value must not be of type string, string given']]]];
+
+        yield 'not anything' => [['not' => new stdClass()], [[1, [': value must not be of type mixed, int given']]]];
+
+        yield 'not of what has no rule' => [
+            ['not' => ['type' => 'integer', 'multipleOf' => 2]],
+            [[2, []]],
+            [['', 'multipleOf', 'Assert has no rule for multiples'], ['', 'not', 'a part of it has no rule, and without that part it would check the opposite']],
+        ];
+
+        yield 'if then else' => [
+            [
+                'type' => 'object',
+                'if' => ['properties' => ['kind' => ['const' => 'email']]],
+                'then' => ['required' => ['email'], 'properties' => ['email' => ['type' => 'string', 'format' => 'email']]],
+                'else' => ['required' => ['phone']],
+            ],
+            [
+                [['kind' => 'email', 'email' => 'a@b.c'], []],
+                [['kind' => 'email', 'email' => 'a'], ['email: email must be an email address']],
+                [['kind' => 'sms', 'phone' => '1'], []],
+                [['kind' => 'sms'], ['phone: phone must exist']],
+            ],
+        ];
+
+        yield 'if then' => [
+            ['if' => ['type' => 'string'], 'then' => ['minLength' => 2]],
+            [['ab', []], [1, []], ['a', [': length of value must be greater than or equal to 2']]],
+        ];
+
+        yield 'if else' => [
+            ['if' => ['type' => 'string'], 'else' => ['type' => 'integer']],
+            [['a', []], [1, []], [1.5, [': value must be of type int, float given']]],
+        ];
+
+        yield 'if anything' => [['if' => new stdClass(), 'then' => ['type' => 'string']], [['a', []], [1, [': value must be of type string, int given']]]];
+
+        yield 'if alone' => [['if' => ['type' => 'string']], [[1, []]]];
+
+        yield 'if alone, with what has no rule' => [['if' => ['type' => 'integer', 'multipleOf' => 2]], [[1, []]]];
+
+        yield 'if with what has no rule' => [
+            ['if' => ['type' => 'integer', 'multipleOf' => 2], 'then' => ['minimum' => 5]],
+            [[2, []]],
+            [['', 'multipleOf', 'Assert has no rule for multiples'], ['', 'if', 'a part of it has no rule, and without that part it would check the opposite']],
+        ];
+
+        // references
+
+        yield 'a schema twice, side by side' => [
+            ['type' => 'object', 'properties' => ['a' => ['$ref' => '#/components/schemas/Name'], 'b' => ['$ref' => '#/components/schemas/Name']]],
+            [[['a' => 'x', 'b' => 1], ['b: b must be of type string, int given']]],
+        ];
+
+        yield 'a schema that contains itself' => [
+            ['$ref' => '#/components/schemas/Node'],
+            [[['next' => 1], []], [1, [': value must be of type array|object, int given']]],
+            [['next', '$ref', 'a schema that contains itself']],
+        ];
+    }
+
+    /**
+     * @param array<mixed>|stdClass $schema
+     */
+    private static function read(array|stdClass $schema, string $version): AbstractSchema
+    {
+        $document = [
+            'openapi' => $version,
+            'info' => ['title' => 'test', 'version' => '1'],
+            'paths' => new stdClass(),
+            'components' => ['schemas' => [
+                'Test' => $schema,
+                'Name' => ['type' => 'string'],
+                'Node' => ['type' => 'object', 'properties' => ['next' => ['$ref' => '#/components/schemas/Node']]],
+            ]],
+        ];
+        $documents = Reader::readAll(['openapi.json' => (string) json_encode($document)]);
+        self::assertArrayHasKey('openapi.json', $documents);
+        $schemas = $documents['openapi.json']->components->schemas->items;
+        self::assertArrayHasKey('Test', $schemas);
+
+        return $schemas['Test'];
+    }
+}
