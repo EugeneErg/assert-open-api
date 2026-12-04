@@ -62,7 +62,7 @@ final readonly class Code
         return $code;
     }
 
-    public function render(int $indent = 0): string
+    public function render(int $indent): string
     {
         $inline = $this->inline();
 

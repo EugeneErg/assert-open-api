@@ -117,6 +117,41 @@ Assert::that(Assert::value())
 
 The code uses `Assert` by its short name: put `use EugeneErg\Assert\Assert;` above it. Any rule built with the facade prints, not only imported ones; a callback or a rule class of your own has no code, and printing it throws a `LogicException`.
 
+## A class of rules for a whole document
+
+`ClassPrinter` writes the rules of all schemas of a document as one class, a static method per schema; what a rule could not say is listed in the comment of its method. Call it from whatever runs your scripts, a Composer script or a console command:
+
+```php
+use EugeneErg\AssertOpenApi\ClassPrinter;
+use EugeneErg\OpenApi\Reader;
+
+$openapi = Reader::readAll(['openapi.json' => file_get_contents('openapi.json')])['openapi.json'];
+file_put_contents(
+    'src/Validation/Schemas.php',
+    (new ClassPrinter())->print($openapi->components->schemas->items, 'App\Validation\Schemas'),
+);
+```
+
+```php
+final class Schemas
+{
+    /**
+     * The schema User.
+     *
+     * Not checked:
+     * - age, multipleOf: Assert has no rule for multiples
+     */
+    public static function user(): Rule
+    {
+        return Assert::that(Assert::value())
+            ->type('array|object')
+            ->rule(...);
+    }
+}
+
+Schemas::user()->violations($request->toArray());
+```
+
 ## Development
 
 ```bash
