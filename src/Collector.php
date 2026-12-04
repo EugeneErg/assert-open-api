@@ -1,0 +1,465 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EugeneErg\AssertOpenApi;
+
+use EugeneErg\Assert\Chain;
+use EugeneErg\Assert\Expressions\Count;
+use EugeneErg\Assert\Expressions\Expression;
+use EugeneErg\Assert\Expressions\Length;
+use EugeneErg\Assert\Expressions\Literal;
+use EugeneErg\Assert\Expressions\Ref;
+use EugeneErg\Assert\Rule;
+use EugeneErg\Assert\Rules\AllOf;
+use EugeneErg\Assert\Rules\AnyOf;
+use EugeneErg\Assert\Rules\Each;
+use EugeneErg\Assert\Rules\Keys;
+use EugeneErg\Assert\Rules\Not;
+use EugeneErg\Assert\Rules\Predicate;
+use EugeneErg\Assert\Rules\Sequence;
+use EugeneErg\Assert\Rules\When;
+
+/**
+ * Walks a rule and writes what it says about the data into shapes.
+ *
+ * @internal
+ */
+final class Collector
+{
+    /** JSON types by the type names of Assert */
+    private const array TYPES = [
+        'int' => ['integer'],
+        'float' => ['number'],
+        'numeric' => ['number'],
+        'string' => ['string'],
+        'bool' => ['boolean'],
+        'array' => ['array', 'object'],
+        'iterable' => ['array', 'object'],
+        'object' => ['object'],
+        'null' => ['null'],
+        'scalar' => ['string', 'number', 'boolean'],
+        'mixed' => ['string', 'number', 'boolean', 'array', 'object', 'null'],
+    ];
+
+    /** formats of dateFormat() that JSON Schema names */
+    private const array DATE_FORMATS = ['Y-m-d' => 'date', 'Y-m-d\TH:i:sP' => 'date-time', 'H:i:s' => 'time'];
+
+    /** @var list<Unexpressed> */
+    public array $unexpressed = [];
+
+    public function visit(Rule $rule, Shape $node, Scope $scope): void
+    {
+        match (true) {
+            $rule instanceof Chain => $this->chain($rule, $node, $scope),
+            $rule instanceof AllOf, $rule instanceof Sequence => $this->all($rule->rules, $node, $scope),
+            $rule instanceof AnyOf => $node->free($node->anyOf !== [])->anyOf = array_map(
+                fn(Rule $alternative): Shape => $this->fresh($alternative, $scope),
+                $rule->rules,
+            ),
+            $rule instanceof Not => $this->not($rule->rule, $node, $scope),
+            $rule instanceof When => $this->when($rule, $node, $scope),
+            $rule instanceof Each => $this->each($rule, $node, $scope),
+            $rule instanceof Keys => $this->keys($rule, $node, $scope),
+            $rule instanceof Predicate => $this->predicate($rule, $node, $scope),
+            default => $this->skip($scope->label([]), $rule::class, 'a rule of its own'),
+        };
+    }
+
+    /**
+     * @param list<Rule> $rules
+     */
+    private function all(array $rules, Shape $node, Scope $scope): void
+    {
+        foreach ($rules as $rule) {
+            $this->visit($rule, $node, $scope);
+        }
+    }
+
+    private function fresh(Rule $rule, Scope $scope): Shape
+    {
+        $shape = new Shape();
+        $this->visit($rule, $shape, $scope);
+
+        return $shape;
+    }
+
+    /**
+     * The shape of a rule, or null when some of the rule stayed out of it.
+     */
+    private function whole(Rule $rule, Scope $scope, string $code, string $reason): ?Shape
+    {
+        $before = \count($this->unexpressed);
+        $shape = $this->fresh($rule, $scope);
+
+        if (\count($this->unexpressed) === $before) {
+            return $shape;
+        }
+
+        $this->skip($scope->label([]), $code, $reason);
+
+        return null;
+    }
+
+    private function chain(Chain $chain, Shape $node, Scope $scope): void
+    {
+        $path = self::path($chain->root);
+
+        if ($path !== null && $chain->nullable) {
+            self::at($node, $path)->nullable = true;
+        }
+
+        $this->all($chain->rules, $node, $path !== null && ($chain->optional || $chain->nullable) ? $scope->optional($path) : $scope);
+    }
+
+    private function not(Rule $rule, Shape $node, Scope $scope): void
+    {
+        // not(empty(x)): the common "must not be empty"
+        if ($rule instanceof Predicate && $rule->code === 'empty' && ($path = self::path(self::subject($rule))) !== null) {
+            self::at($node, $path)->nonEmpty = true;
+            $this->require($node, $path, $scope);
+
+            return;
+        }
+
+        // a part left out of "not" would make it reject more than the rule does
+        $not = $this->whole($rule, $scope->withoutRequired(), 'not', 'the negation of a rule JSON Schema cannot say whole');
+
+        if ($not !== null) {
+            $node->free($node->not !== null)->not = $not;
+        }
+    }
+
+    private function when(When $when, Shape $node, Scope $scope): void
+    {
+        $condition = $when->condition;
+
+        // optional($ref, $rule) is when(exists($ref), $rule)
+        if ($when->else === null && $condition instanceof Predicate && $condition->code === 'exists'
+            && ($path = self::path(self::subject($condition))) !== null) {
+            $this->visit($when->then, $node, $scope->optional($path));
+
+            return;
+        }
+
+        // a part left out of the condition would apply "then" where the rule does not
+        $if = $this->whole($condition, $scope->withoutRequired(), 'when', 'a condition JSON Schema cannot say whole');
+
+        if ($if === null) {
+            return;
+        }
+
+        $target = $node->free($node->if !== null);
+        $target->if = $if;
+        $target->then = $this->fresh($when->then, $scope);
+        $target->else = $when->else === null ? null : $this->fresh($when->else, $scope);
+    }
+
+    private function each(Each $each, Shape $node, Scope $scope): void
+    {
+        $path = $each->subject->level === 0 ? $each->subject->path : null;
+
+        if ($path === null) {
+            $this->skip($scope->label([]), $each->some ? 'some' : 'each', 'an element of a value outside the one checked');
+
+            return;
+        }
+
+        $target = self::at($node, $path);
+        $this->require($node, $path, $scope);
+        $elements = $this->fresh($each->rule, $scope->element($path));
+
+        if ($each->some) {
+            $target->contains = $elements;
+        } else {
+            $target->items = $elements;
+        }
+    }
+
+    private function keys(Keys $keys, Shape $node, Scope $scope): void
+    {
+        if ($keys->subject->level !== 0) {
+            $this->skip($scope->label([]), 'keys', 'a value outside the one checked');
+
+            return;
+        }
+
+        $target = self::at($node, $keys->subject->path);
+        $target->restrictTypes(['object']);
+        $this->require($node, $keys->subject->path, $scope);
+
+        foreach ($keys->required as $key) {
+            $target->property((string) $key);
+            $target->require((string) $key);
+        }
+
+        foreach ($keys->optional as $key) {
+            $target->property((string) $key);
+        }
+
+        $target->additionalProperties = $keys->extra;
+    }
+
+    private function predicate(Predicate $predicate, Shape $node, Scope $scope): void
+    {
+        $subject = self::subject($predicate);
+
+        if ($subject instanceof Literal) {
+            return; // about a value given in the rule, not about the data
+        }
+
+        [$path, $measure] = match (true) {
+            $subject instanceof Length => [self::path($subject->of), 'length'],
+            $subject instanceof Count => [self::path($subject->of), 'count'],
+            default => [self::path($subject), null],
+        };
+
+        if ($path === null) {
+            $this->skip($scope->label([]), $predicate->code, 'a value outside the one checked');
+
+            return;
+        }
+
+        $arguments = [];
+
+        foreach (\array_slice($predicate->operands, 1, null, true) as $name => $operand) {
+            if (!$operand instanceof Literal) {
+                $this->skip($scope->label($path), $predicate->code, 'a comparison with another value of the data');
+
+                return;
+            }
+
+            $arguments[$name] = $operand->value;
+        }
+
+        $target = self::at($node, $path);
+
+        if ($this->describe($predicate, $target, $measure, $arguments, $scope->label($path)) && !self::passesNull($predicate, $arguments)) {
+            $this->require($node, $path, $scope);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $arguments the literal operands other than the subject
+     *
+     * @return bool whether the rule was written into the shape
+     */
+    private function describe(Predicate $predicate, Shape $target, ?string $measure, array $arguments, string $label): bool
+    {
+        $code = $predicate->code;
+        $options = $predicate->options;
+
+        if ($measure !== null && !\in_array($code, ['lessThan', 'lessThanOrEqual', 'greaterThan', 'greaterThanOrEqual', 'between', 'equal'], true)) {
+            return $this->skip($label, $code, 'a rule about the ' . $measure);
+        }
+
+        return match ($code) {
+            'exists' => true,
+            'type' => $this->type(\is_string($options['type'] ?? null) ? $options['type'] : '', $target, $label),
+            'lessThan' => $this->bound($target, $measure, $arguments['limit'] ?? null, false, true, $label, $code),
+            'lessThanOrEqual' => $this->bound($target, $measure, $arguments['limit'] ?? null, false, false, $label, $code),
+            'greaterThan' => $this->bound($target, $measure, $arguments['limit'] ?? null, true, true, $label, $code),
+            'greaterThanOrEqual' => $this->bound($target, $measure, $arguments['limit'] ?? null, true, false, $label, $code),
+            'between' => $this->bound($target, $measure, $arguments['from'] ?? null, true, ($options['fromInclusive'] ?? true) === false, $label, $code)
+                && $this->bound($target, $measure, $arguments['to'] ?? null, false, ($options['toInclusive'] ?? true) === false, $label, $code),
+            'equal' => match (true) {
+                $measure !== null => $this->exact($target, $measure, $arguments['expected'] ?? null, $label, $code),
+                ($options['strict'] ?? false) !== true => $this->skip($label, $code, 'a loose comparison'),
+                default => $this->enum($target, [$arguments['expected'] ?? null], $label, $code),
+            },
+            'in' => match (true) {
+                ($options['strict'] ?? false) !== true => $this->skip($label, $code, 'a loose comparison'),
+                \is_array($arguments['choices'] ?? null) => $this->enum($target, $arguments['choices'], $label, $code),
+                default => $this->skip($label, $code, 'choices that are not an array'),
+            },
+            'matchesRegularExpression' => $this->pattern($target, $arguments['pattern'] ?? null, $label),
+            'email' => $this->format($target, ($options['unicode'] ?? false) === true ? 'idn-email' : 'email'),
+            'uuid' => $this->format($target, 'uuid'),
+            'url' => $this->format($target, 'uri'),
+            'dateFormat' => \is_string($options['format'] ?? null) && isset(self::DATE_FORMATS[$options['format']])
+                ? $this->format($target, self::DATE_FORMATS[$options['format']])
+                : $this->skip($label, $code, 'a date format JSON Schema has no name for'),
+            default => $this->skip($label, $code, 'no JSON Schema keyword says it'),
+        };
+    }
+
+    private function type(string $type, Shape $target, string $label): bool
+    {
+        $types = [];
+
+        foreach (explode('|', $type) as $name) {
+            $mapped = self::TYPES[$name] ?? null;
+
+            if ($mapped === null) {
+                return $this->skip($label, 'type', 'a class, which JSON has no type for');
+            }
+
+            foreach ($mapped as $json) {
+                if (!\in_array($json, $types, true)) {
+                    $types[] = $json;
+                }
+            }
+        }
+
+        $target->restrictTypes($types);
+
+        return true;
+    }
+
+    private function bound(Shape $target, ?string $measure, mixed $limit, bool $lower, bool $exclusive, string $label, string $code): bool
+    {
+        if (!\is_int($limit) && !\is_float($limit)) {
+            return $this->skip($label, $code, 'a comparison with something other than a number');
+        }
+
+        if ($measure !== null) {
+            // counts are whole numbers: "less than 5" is "at most 4", "greater than 2.5" is "at least 3"
+            $bound = $lower
+                ? (int) ($exclusive ? floor($limit) + 1 : ceil($limit))
+                : (int) ($exclusive ? ceil($limit) - 1 : floor($limit));
+
+            if ($measure === 'length') {
+                $target->restrictTypes(['string']);
+                $lower ? $target->minLength = max($target->minLength ?? 0, $bound) : $target->maxLength = min($target->maxLength ?? $bound, $bound);
+            } else {
+                $lower ? $target->minCount = max($target->minCount ?? 0, $bound) : $target->maxCount = min($target->maxCount ?? $bound, $bound);
+            }
+
+            return true;
+        }
+
+        $target->restrictTypes(['number']);
+
+        if ($lower) {
+            $target->minimum = $limit;
+            $target->exclusiveMinimum = $exclusive;
+        } else {
+            $target->maximum = $limit;
+            $target->exclusiveMaximum = $exclusive;
+        }
+
+        return true;
+    }
+
+    private function exact(Shape $target, string $measure, mixed $expected, string $label, string $code): bool
+    {
+        return \is_int($expected)
+            ? $this->bound($target, $measure, $expected, true, false, $label, $code) && $this->bound($target, $measure, $expected, false, false, $label, $code)
+            : $this->skip($label, $code, 'a ' . $measure . ' equal to something other than a whole number');
+    }
+
+    /**
+     * @param array<mixed> $values
+     */
+    private function enum(Shape $target, array $values, string $label, string $code): bool
+    {
+        $scalars = [];
+
+        foreach ($values as $value) {
+            if ($value !== null && !\is_scalar($value)) {
+                return $this->skip($label, $code, 'a value that is not a scalar');
+            }
+
+            $scalars[] = $value;
+        }
+
+        $kept = [];
+
+        foreach ($target->enum ?? $scalars as $value) {
+            if (\in_array($value, $scalars, true)) {
+                $kept[] = $value;
+            }
+        }
+
+        $target->enum = $kept;
+
+        return true;
+    }
+
+    private function pattern(Shape $target, mixed $pattern, string $label): bool
+    {
+        // a PHP pattern "/.../flags" becomes an ECMA one when it has no flags ECMA lacks
+        if (!\is_string($pattern) || preg_match('/^([^a-zA-Z0-9\s\\\])(.*)\1([uD]*)$/s', $pattern, $parts) !== 1) {
+            return $this->skip($label, 'matchesRegularExpression', 'a pattern with flags JSON Schema has no equivalent for');
+        }
+
+        $target->restrictTypes(['string']);
+        $target->pattern = $parts[2];
+
+        return true;
+    }
+
+    private function format(Shape $target, string $format): bool
+    {
+        $target->restrictTypes(['string']);
+        $target->format = $format;
+
+        return true;
+    }
+
+    /**
+     * Marks every key on the path as required, unless the scope lets it be missing.
+     *
+     * @param list<int|string> $path
+     */
+    private function require(Shape $node, array $path, Scope $scope): void
+    {
+        $parent = $node;
+
+        foreach ($path as $index => $key) {
+            if (!$scope->mayBeMissing(\array_slice($path, 0, $index + 1))) {
+                $parent->require((string) $key);
+            }
+
+            $parent = $parent->property((string) $key);
+        }
+    }
+
+    private function skip(string $path, string $rule, string $reason): false
+    {
+        $this->unexpressed[] = new Unexpressed($path, $rule, $reason);
+
+        return false;
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    private static function passesNull(Predicate $predicate, array $arguments): bool
+    {
+        return match ($predicate->code) {
+            'type' => \is_string($predicate->options['type'] ?? null)
+                && array_intersect(explode('|', $predicate->options['type']), ['null', 'mixed']) !== [],
+            'equal' => \array_key_exists('expected', $arguments) && $arguments['expected'] === null,
+            'in' => \is_array($arguments['choices'] ?? null) && \in_array(null, $arguments['choices'], true),
+            default => false,
+        };
+    }
+
+    private static function subject(Predicate $predicate): Expression
+    {
+        return array_values($predicate->operands)[0];
+    }
+
+    /**
+     * The path of a reference to the value being checked or to a key inside it; null for anything else.
+     *
+     * @return null|list<int|string>
+     */
+    private static function path(Expression $expression): ?array
+    {
+        return $expression instanceof Ref && $expression->level === 0 ? $expression->path : null;
+    }
+
+    /**
+     * @param list<int|string> $path
+     */
+    private static function at(Shape $node, array $path): Shape
+    {
+        foreach ($path as $key) {
+            $node = $node->property((string) $key);
+        }
+
+        return $node;
+    }
+}

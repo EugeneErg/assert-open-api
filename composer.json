@@ -1,0 +1,59 @@
+{
+    "name": "eugene-erg/assert-open-api",
+    "description": "OpenAPI schemas from the validation rules of eugene-erg/assert, built with eugene-erg/open-api",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "validation",
+        "assert",
+        "openapi",
+        "json-schema",
+        "documentation"
+    ],
+    "require": {
+        "php": "^8.3",
+        "eugene-erg/assert": "^0.6",
+        "eugene-erg/open-api": "^2.0"
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.95",
+        "infection/infection": "^0.31",
+        "phpstan/extension-installer": "^1.4",
+        "phpstan/phpstan": "^2.1",
+        "phpstan/phpstan-deprecation-rules": "^2.0",
+        "phpstan/phpstan-phpunit": "^2.0",
+        "phpstan/phpstan-strict-rules": "^2.0",
+        "phpunit/phpunit": "^12.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "EugeneErg\\AssertOpenApi\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "EugeneErg\\AssertOpenApi\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "infection/extension-installer": true,
+            "phpstan/extension-installer": true
+        },
+        "sort-packages": true
+    },
+    "scripts": {
+        "cs": "php-cs-fixer fix --dry-run --diff",
+        "cs:fix": "php-cs-fixer fix",
+        "stan": "phpstan analyse --memory-limit=1G",
+        "test": "phpunit",
+        "coverage": "phpunit --coverage-text --coverage-html=var/coverage",
+        "infection": "infection --threads=max --show-mutations",
+        "check": [
+            "@cs",
+            "@stan",
+            "@test",
+            "@infection"
+        ]
+    }
+}
