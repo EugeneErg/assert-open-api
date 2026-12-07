@@ -116,6 +116,84 @@ final class RulePrinterTest extends TestCase
 
         yield 'a regular expression' => [static fn(): Rule => Assert::isRegularExpression(Assert::value()), 'Assert::isRegularExpression(Assert::value())'];
 
+        yield 'hostname' => [static fn(): Rule => Assert::hostname(Assert::value()), 'Assert::hostname(Assert::value())'];
+
+        yield 'uri' => [static fn(): Rule => Assert::uri(Assert::value()), 'Assert::uri(Assert::value())'];
+
+        yield 'uriReference' => [static fn(): Rule => Assert::uriReference(Assert::value()), 'Assert::uriReference(Assert::value())'];
+
+        yield 'date' => [static fn(): Rule => Assert::date(Assert::value()), 'Assert::date(Assert::value())'];
+
+        yield 'dateTime' => [static fn(): Rule => Assert::dateTime(Assert::value()), 'Assert::dateTime(Assert::value())'];
+
+        yield 'time' => [static fn(): Rule => Assert::time(Assert::value()), 'Assert::time(Assert::value())'];
+
+        yield 'duration' => [static fn(): Rule => Assert::duration(Assert::value()), 'Assert::duration(Assert::value())'];
+
+        yield 'jsonPointer' => [static fn(): Rule => Assert::jsonPointer(Assert::value()), 'Assert::jsonPointer(Assert::value())'];
+
+        yield 'json' => [static fn(): Rule => Assert::json(Assert::value()), 'Assert::json(Assert::value())'];
+
+        yield 'base64' => [static fn(): Rule => Assert::base64(Assert::value()), 'Assert::base64(Assert::value())'];
+
+        yield 'ulid' => [static fn(): Rule => Assert::ulid(Assert::value()), 'Assert::ulid(Assert::value())'];
+
+        yield 'macAddress' => [static fn(): Rule => Assert::macAddress(Assert::value()), 'Assert::macAddress(Assert::value())'];
+
+        yield 'timezone' => [static fn(): Rule => Assert::timezone(Assert::value()), 'Assert::timezone(Assert::value())'];
+
+        yield 'digits' => [static fn(): Rule => Assert::digits(Assert::value()), 'Assert::digits(Assert::value())'];
+
+        yield 'lowercase' => [static fn(): Rule => Assert::lowercase(Assert::value()), 'Assert::lowercase(Assert::value())'];
+
+        yield 'uppercase' => [static fn(): Rule => Assert::uppercase(Assert::value()), 'Assert::uppercase(Assert::value())'];
+
+        yield 'blank' => [static fn(): Rule => Assert::blank(Assert::value()), 'Assert::blank(Assert::value())'];
+
+        yield 'slug' => [static fn(): Rule => Assert::slug(Assert::value()), 'Assert::slug(Assert::value())'];
+
+        yield 'hexColor' => [static fn(): Rule => Assert::hexColor(Assert::value()), 'Assert::hexColor(Assert::value())'];
+
+        yield 'semver' => [static fn(): Rule => Assert::semver(Assert::value()), 'Assert::semver(Assert::value())'];
+
+        yield 'unique' => [static fn(): Rule => Assert::unique(Assert::value()), 'Assert::unique(Assert::value())'];
+
+        yield 'countryCode' => [static fn(): Rule => Assert::countryCode(Assert::value()), 'Assert::countryCode(Assert::value())'];
+
+        yield 'currencyCode' => [static fn(): Rule => Assert::currencyCode(Assert::value()), 'Assert::currencyCode(Assert::value())'];
+
+        yield 'languageCode' => [static fn(): Rule => Assert::languageCode(Assert::value()), 'Assert::languageCode(Assert::value())'];
+
+        yield 'iban' => [static fn(): Rule => Assert::iban(Assert::value()), 'Assert::iban(Assert::value())'];
+
+        yield 'luhn' => [static fn(): Rule => Assert::luhn(Assert::value()), 'Assert::luhn(Assert::value())'];
+
+        yield 'ip' => [static fn(): Rule => Assert::ip(Assert::value()), 'Assert::ip(Assert::value())'];
+
+        yield 'ip, version' => [static fn(): Rule => Assert::ip(Assert::value(), 6), 'Assert::ip(Assert::value(), 6)'];
+
+        yield 'alpha' => [static fn(): Rule => Assert::alpha(Assert::value()), 'Assert::alpha(Assert::value())'];
+
+        yield 'alpha, unicode' => [static fn(): Rule => Assert::alpha(Assert::value(), true), 'Assert::alpha(Assert::value(), true)'];
+
+        yield 'alphanumeric, unicode' => [static fn(): Rule => Assert::alphanumeric(Assert::value(), true), 'Assert::alphanumeric(Assert::value(), true)'];
+
+        yield 'isbn' => [static fn(): Rule => Assert::isbn(Assert::value()), 'Assert::isbn(Assert::value())'];
+
+        yield 'isbn, type' => [static fn(): Rule => Assert::isbn(Assert::value(), 13), 'Assert::isbn(Assert::value(), 13)'];
+
+        yield 'startsWith' => [static fn(): Rule => Assert::startsWith(Assert::value(), 'a'), "Assert::startsWith(Assert::value(), 'a')"];
+
+        yield 'endsWith' => [static fn(): Rule => Assert::endsWith(Assert::value(), Assert::ref('a')), "Assert::endsWith(Assert::value(), Assert::ref('a'))"];
+
+        yield 'contains' => [static fn(): Rule => Assert::contains(Assert::value(), 'a'), "Assert::contains(Assert::value(), 'a')"];
+
+        yield 'multipleOf' => [static fn(): Rule => Assert::multipleOf(Assert::value(), 0.5), 'Assert::multipleOf(Assert::value(), 0.5)'];
+
+        yield 'positive' => [static fn(): Rule => Assert::positive(Assert::value()), 'Assert::greaterThan(Assert::value(), 0)'];
+
+        yield 'in a chain' => [static fn(): Rule => Assert::key('a')->ip(4)->startsWith('1'), "Assert::key('a')->ip(4)->startsWith('1')"];
+
         yield 'an email' => [static fn(): Rule => Assert::email(Assert::value()), 'Assert::email(Assert::value())'];
 
         yield 'an international email' => [static fn(): Rule => Assert::email(Assert::value(), true), 'Assert::email(Assert::value(), true)'];

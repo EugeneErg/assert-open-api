@@ -425,6 +425,150 @@ final class SchemaExporterTest extends TestCase
             [['', 'dateFormat', 'a date format JSON Schema has no name for']],
         ];
 
+        yield 'formats of JSON Schema' => [
+            static fn(): Rule => Assert::all(
+                Assert::hostname(Assert::ref('a')),
+                Assert::uri(Assert::ref('b')),
+                Assert::uriReference(Assert::ref('c')),
+                Assert::date(Assert::ref('d')),
+                Assert::dateTime(Assert::ref('e')),
+                Assert::time(Assert::ref('f')),
+                Assert::duration(Assert::ref('g')),
+                Assert::jsonPointer(Assert::ref('h')),
+                Assert::base64(Assert::ref('i')),
+                Assert::ip(Assert::ref('j'), 4),
+                Assert::ip(Assert::ref('k'), 6),
+            ),
+            self::object([
+                'a' => ['type' => 'string', 'format' => 'hostname'],
+                'b' => ['type' => 'string', 'format' => 'uri'],
+                'c' => ['type' => 'string', 'format' => 'uri-reference'],
+                'd' => ['type' => 'string', 'format' => 'date'],
+                'e' => ['type' => 'string', 'format' => 'date-time'],
+                'f' => ['type' => 'string', 'format' => 'time'],
+                'g' => ['type' => 'string', 'format' => 'duration'],
+                'h' => ['type' => 'string', 'format' => 'json-pointer'],
+                'i' => ['type' => 'string', 'format' => 'byte'],
+                'j' => ['type' => 'string', 'format' => 'ipv4'],
+                'k' => ['type' => 'string', 'format' => 'ipv6'],
+            ], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k']),
+        ];
+
+        yield 'what is written makes a key required' => [
+            static fn(): Rule => Assert::all(Assert::ip(Assert::ref('a')), Assert::multipleOf(Assert::ref('b'), 2), Assert::unique(Assert::ref('c'))),
+            self::object([
+                'a' => ['type' => 'string', 'anyOf' => [['format' => 'ipv4'], ['format' => 'ipv6']]],
+                'b' => ['type' => 'number', 'multipleOf' => 2],
+                'c' => ['type' => 'array', 'uniqueItems' => true],
+            ], ['a', 'b', 'c']),
+        ];
+
+        yield 'an IP of either version' => [
+            static fn(): Rule => Assert::ip(Assert::value()),
+            ['type' => 'string', 'anyOf' => [['format' => 'ipv4'], ['format' => 'ipv6']]],
+        ];
+
+        yield 'an IP and alternatives already' => [
+            static fn(): Rule => Assert::all(Assert::any(Assert::isString(Assert::value()), Assert::isNull(Assert::value())), Assert::ip(Assert::value())),
+            ['type' => 'string', 'anyOf' => [['type' => 'string'], ['type' => 'null']], 'allOf' => [['anyOf' => [['format' => 'ipv4'], ['format' => 'ipv6']]]]],
+        ];
+
+        yield 'two formats' => [
+            static fn(): Rule => Assert::all(Assert::date(Assert::value()), Assert::dateFormat(Assert::value(), 'Y-m-d')),
+            ['type' => 'string', 'format' => 'date', 'allOf' => [['format' => 'date']]],
+        ];
+
+        yield 'patterns' => [
+            static fn(): Rule => Assert::all(
+                Assert::digits(Assert::ref('a')),
+                Assert::slug(Assert::ref('b')),
+                Assert::hexColor(Assert::ref('c')),
+                Assert::ulid(Assert::ref('d')),
+                Assert::semver(Assert::ref('e')),
+                Assert::alpha(Assert::ref('f')),
+                Assert::alphanumeric(Assert::ref('g')),
+            ),
+            self::object([
+                'a' => ['type' => 'string', 'pattern' => '^[0-9]+$'],
+                'b' => ['type' => 'string', 'pattern' => '^[a-z0-9]+(?:-[a-z0-9]+)*$'],
+                'c' => ['type' => 'string', 'pattern' => '^#(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$'],
+                'd' => ['type' => 'string', 'pattern' => '^[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25}$'],
+                'e' => ['type' => 'string', 'pattern' => '^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$'],
+                'f' => ['type' => 'string', 'pattern' => '^[A-Za-z]+$'],
+                'g' => ['type' => 'string', 'pattern' => '^[A-Za-z0-9]+$'],
+            ], ['a', 'b', 'c', 'd', 'e', 'f', 'g']),
+        ];
+
+        yield 'letters of every alphabet' => [
+            static fn(): Rule => Assert::all(Assert::alpha(Assert::value(), true), Assert::alphanumeric(Assert::value(), true)),
+            [],
+            [
+                ['', 'alpha', 'letters of every alphabet, which a pattern of JSON Schema cannot rely on'],
+                ['', 'alphanumeric', 'letters of every alphabet, which a pattern of JSON Schema cannot rely on'],
+            ],
+        ];
+
+        yield 'affixes' => [
+            static fn(): Rule => Assert::all(Assert::startsWith(Assert::ref('a'), 'a.b'), Assert::endsWith(Assert::ref('b'), '(x)'), Assert::contains(Assert::ref('c'), '\^$*+?[]{}|/')),
+            self::object([
+                'a' => ['type' => 'string', 'pattern' => '^a\.b'],
+                'b' => ['type' => 'string', 'pattern' => '\(x\)$'],
+                'c' => ['type' => 'string', 'pattern' => '\\\\\^\$\*\+\?\[\]\{\}\|\/'],
+            ], ['a', 'b', 'c']),
+        ];
+
+        yield 'an affix from the data' => [
+            static fn(): Rule => Assert::startsWith(Assert::value(), Assert::ref('a')),
+            [],
+            [['', 'startsWith', 'a comparison with another value of the data']],
+        ];
+
+        yield 'an affix that is not a string' => [
+            static fn(): Rule => Assert::startsWith(Assert::value(), 5),
+            [],
+            [['', 'startsWith', 'an operand that is not a string']],
+        ];
+
+        yield 'two patterns' => [
+            static fn(): Rule => Assert::all(Assert::startsWith(Assert::value(), 'a'), Assert::endsWith(Assert::value(), 'b')),
+            ['type' => 'string', 'pattern' => '^(?=[\s\S]*?(?:^a))(?=[\s\S]*?(?:b$))'],
+        ];
+
+        yield 'a multiple' => [static fn(): Rule => Assert::multipleOf(Assert::value(), 0.5), ['type' => 'number', 'multipleOf' => 0.5]];
+
+        yield 'a multiple of an integer' => [
+            static fn(): Rule => Assert::all(Assert::isInteger(Assert::value()), Assert::multipleOf(Assert::value(), 2)),
+            ['type' => 'integer', 'multipleOf' => 2],
+        ];
+
+        yield 'a multiple of the data' => [
+            static fn(): Rule => Assert::multipleOf(Assert::value(), Assert::ref('a')),
+            [],
+            [['', 'multipleOf', 'a comparison with another value of the data']],
+        ];
+
+        yield 'a multiple of zero' => [
+            static fn(): Rule => Assert::multipleOf(Assert::value(), 0),
+            [],
+            [['', 'multipleOf', 'a divisor that is not a number greater than 0']],
+        ];
+
+        yield 'a multiple of a string' => [
+            static fn(): Rule => Assert::multipleOf(Assert::value(), '2'),
+            [],
+            [['', 'multipleOf', 'a divisor that is not a number greater than 0']],
+        ];
+
+        yield 'unique items' => [static fn(): Rule => Assert::unique(Assert::value()), ['type' => 'array', 'uniqueItems' => true]];
+
+        yield 'positive' => [static fn(): Rule => Assert::positive(Assert::value()), ['type' => 'number', 'exclusiveMinimum' => 0]];
+
+        yield 'a rule JSON Schema has no keyword for' => [
+            static fn(): Rule => Assert::iban(Assert::value()),
+            [],
+            [['', 'iban', 'no JSON Schema keyword says it']],
+        ];
+
         // types the constraints show
 
         yield 'a string by its constraints' => [static fn(): Rule => Assert::not(Assert::email(Assert::value())), ['not' => ['type' => 'string', 'format' => 'email']]];

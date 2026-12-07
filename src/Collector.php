@@ -42,6 +42,30 @@ final class Collector
         'mixed' => ['string', 'number', 'boolean', 'array', 'object', 'null'],
     ];
 
+    /** rules that are a format of JSON Schema */
+    private const array FORMATS = [
+        'uuid' => 'uuid',
+        'url' => 'uri',
+        'hostname' => 'hostname',
+        'uri' => 'uri',
+        'uriReference' => 'uri-reference',
+        'date' => 'date',
+        'dateTime' => 'date-time',
+        'time' => 'time',
+        'duration' => 'duration',
+        'jsonPointer' => 'json-pointer',
+        'base64' => 'byte',
+    ];
+
+    /** rules that are a pattern of JSON Schema: ECMA patterns, the same strings as the rules take */
+    private const array PATTERNS = [
+        'digits' => '^[0-9]+$',
+        'slug' => '^[a-z0-9]+(?:-[a-z0-9]+)*$',
+        'hexColor' => '^#(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$',
+        'ulid' => '^[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25}$',
+        'semver' => '^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$',
+    ];
+
     /** formats of dateFormat() that JSON Schema names */
     private const array DATE_FORMATS = ['Y-m-d' => 'date', 'Y-m-d\TH:i:sP' => 'date-time', 'H:i:s' => 'time'];
 
@@ -273,9 +297,22 @@ final class Collector
                 default => $this->skip($label, $code, 'choices that are not an array'),
             },
             'matchesRegularExpression' => $this->pattern($target, $arguments['pattern'] ?? null, $label),
+            'digits', 'slug', 'hexColor', 'ulid', 'semver' => $this->ecma($target, self::PATTERNS[$code]),
+            'alpha', 'alphanumeric' => ($options['unicode'] ?? null) === true
+                ? $this->skip($label, $code, 'letters of every alphabet, which a pattern of JSON Schema cannot rely on')
+                : $this->ecma($target, $code === 'alpha' ? '^[A-Za-z]+$' : '^[A-Za-z0-9]+$'),
+            'startsWith' => $this->affix($target, $arguments['prefix'] ?? null, '^%s', $label, $code),
+            'endsWith' => $this->affix($target, $arguments['suffix'] ?? null, '%s$', $label, $code),
+            'contains' => $this->affix($target, $arguments['needle'] ?? null, '%s', $label, $code),
+            'ip' => match ($options['version'] ?? null) {
+                4 => $this->format($target, 'ipv4'),
+                6 => $this->format($target, 'ipv6'),
+                default => $this->formats($target, ['ipv4', 'ipv6']),
+            },
+            'multipleOf' => $this->multipleOf($target, $arguments['divisor'] ?? null, $label),
+            'unique' => $this->unique($target),
             'email' => $this->format($target, ($options['unicode'] ?? false) === true ? 'idn-email' : 'email'),
-            'uuid' => $this->format($target, 'uuid'),
-            'url' => $this->format($target, 'uri'),
+            'uuid', 'url', 'hostname', 'uri', 'uriReference', 'date', 'dateTime', 'time', 'duration', 'jsonPointer', 'base64' => $this->format($target, self::FORMATS[$code]),
             'dateFormat' => \is_string($options['format'] ?? null) && isset(self::DATE_FORMATS[$options['format']])
                 ? $this->format($target, self::DATE_FORMATS[$options['format']])
                 : $this->skip($label, $code, 'a date format JSON Schema has no name for'),
@@ -383,16 +420,75 @@ final class Collector
             return $this->skip($label, 'matchesRegularExpression', 'a pattern with flags JSON Schema has no equivalent for');
         }
 
-        $target->restrictTypes(['string']);
-        $target->pattern = $parts[2];
-
-        return true;
+        return $this->ecma($target, $parts[2]);
     }
 
     private function format(Shape $target, string $format): bool
     {
         $target->restrictTypes(['string']);
-        $target->format = $format;
+        // a second format goes into a part: formats look at strings only, so the part needs no type
+        $target->free($target->format !== null)->format = $format;
+
+        return true;
+    }
+
+    /**
+     * One of the formats: the alternatives of a part, which look at strings only.
+     *
+     * @param non-empty-list<string> $formats
+     */
+    private function formats(Shape $target, array $formats): bool
+    {
+        $target->restrictTypes(['string']);
+        $target->free($target->anyOf !== [])->anyOf = array_map(static function (string $format): Shape {
+            $shape = new Shape();
+            $shape->format = $format;
+
+            return $shape;
+        }, $formats);
+
+        return true;
+    }
+
+    /**
+     * An ECMA pattern; a second one joins the first, both looked for from the start.
+     */
+    private function ecma(Shape $target, string $pattern): bool
+    {
+        $target->restrictTypes(['string']);
+        $target->pattern = $target->pattern === null ? $pattern : '^(?=[\s\S]*?(?:' . $target->pattern . '))(?=[\s\S]*?(?:' . $pattern . '))';
+
+        return true;
+    }
+
+    /**
+     * A literal string at the start, at the end or anywhere, as an ECMA pattern.
+     */
+    private function affix(Shape $target, mixed $text, string $place, string $label, string $code): bool
+    {
+        if (!\is_string($text)) {
+            return $this->skip($label, $code, 'an operand that is not a string');
+        }
+
+        return $this->ecma($target, \sprintf($place, preg_replace('/[\\\^$.*+?()[\]{}|\/]/', '\\\$0', $text)));
+    }
+
+    private function multipleOf(Shape $target, mixed $divisor, string $label): bool
+    {
+        if ((!\is_int($divisor) && !\is_float($divisor)) || $divisor <= 0) {
+            return $this->skip($label, 'multipleOf', 'a divisor that is not a number greater than 0');
+        }
+
+        $target->restrictTypes(['number']);
+        $target->multipleOf = $divisor;
+
+        return true;
+    }
+
+    private function unique(Shape $target): bool
+    {
+        $target->restrictTypes(['array']);
+        $target->uniqueItems = true;
 
         return true;
     }
