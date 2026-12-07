@@ -38,7 +38,7 @@ final class ClassPrinterTest extends TestCase
             'User' => [
                 'type' => 'object',
                 'required' => ['name'],
-                'properties' => ['name' => ['type' => 'string'], 'age' => ['type' => 'integer', 'multipleOf' => 2]],
+                'properties' => ['name' => ['type' => 'string'], 'age' => ['type' => 'integer', 'format' => 'decimal']],
             ],
             'user_address' => ['type' => 'string', 'format' => 'date-*/'],
             'user' => ['type' => 'boolean'],
@@ -68,7 +68,7 @@ final class ClassPrinterTest extends TestCase
                  * The schema User.
                  *
                  * Not checked:
-                 * - age, multipleOf: Assert has no rule for multiples
+                 * - age, format: Assert has no rule for the format decimal
                  */
                 public static function user(): Rule
                 {

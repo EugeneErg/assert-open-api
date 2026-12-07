@@ -33,7 +33,7 @@ use Closure;
 final class Importer
 {
     /** formats that only describe a value: no rule checks them */
-    private const array ANNOTATIONS = ['int64', 'float', 'double', 'byte', 'binary', 'password'];
+    private const array ANNOTATIONS = ['int64', 'float', 'double', 'binary', 'password'];
 
     /** @var list<Unexpressed> */
     public array $unexpressed = [];
@@ -147,7 +147,17 @@ final class Importer
             'email' => static fn(Chain $chain): Chain => $chain->email(),
             'idn-email' => static fn(Chain $chain): Chain => $chain->email(true),
             'uuid' => static fn(Chain $chain): Chain => $chain->uuid(),
-            'date' => static fn(Chain $chain): Chain => $chain->dateFormat('Y-m-d'),
+            'date' => static fn(Chain $chain): Chain => $chain->date(),
+            'date-time' => static fn(Chain $chain): Chain => $chain->dateTime(),
+            'time' => static fn(Chain $chain): Chain => $chain->time(),
+            'duration' => static fn(Chain $chain): Chain => $chain->duration(),
+            'ipv4' => static fn(Chain $chain): Chain => $chain->ip(4),
+            'ipv6' => static fn(Chain $chain): Chain => $chain->ip(6),
+            'hostname' => static fn(Chain $chain): Chain => $chain->hostname(),
+            'uri' => static fn(Chain $chain): Chain => $chain->uri(),
+            'uri-reference' => static fn(Chain $chain): Chain => $chain->uriReference(),
+            'json-pointer' => static fn(Chain $chain): Chain => $chain->jsonPointer(),
+            'byte' => static fn(Chain $chain): Chain => $chain->base64(),
         ]);
 
         return self::bounds($chain->length(), $schema->minLength, $schema->maxLength, $chain);
@@ -167,7 +177,7 @@ final class Importer
         }
 
         if ($schema->multipleOf !== null) {
-            $this->skip($path, $prefix, 'multipleOf', 'Assert has no rule for multiples');
+            $chain = $chain->multipleOf($schema->multipleOf);
         }
 
         return $this->format($schema->format, $chain, $path, $prefix, [
@@ -191,8 +201,11 @@ final class Importer
             $chain = $chain->some($this->chain($schema->contains, self::start([]), [], $elements) ?? self::anything([]));
         }
 
+        if ($schema->uniqueItems) {
+            $chain = $chain->unique();
+        }
+
         foreach ([
-            'uniqueItems' => $schema->uniqueItems,
             'prefixItems' => $schema->prefixItems->items !== [],
             'minContains' => $schema->minContains !== null,
             'maxContains' => $schema->maxContains !== null,

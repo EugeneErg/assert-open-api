@@ -51,6 +51,10 @@ final readonly class RulePrinter
         'email' => ['unicode' => false],
         'url' => ['schemes' => ['http', 'https']],
         'dateFormat' => ['format' => null],
+        'ip' => ['version' => null],
+        'alpha' => ['unicode' => false],
+        'alphanumeric' => ['unicode' => false],
+        'isbn' => ['type' => null],
         'isA' => ['allowString' => false],
         'isSubclassOf' => ['allowString' => false],
     ];
@@ -59,6 +63,10 @@ final readonly class RulePrinter
     private const array PLAIN = [
         'exists', 'empty', 'uuid', 'isRegularExpression', 'matchesRegularExpression',
         'lessThan', 'lessThanOrEqual', 'greaterThan', 'greaterThanOrEqual',
+        'hostname', 'uri', 'uriReference', 'date', 'dateTime', 'time', 'duration', 'jsonPointer', 'json', 'base64', 'ulid',
+        'macAddress', 'timezone', 'digits', 'lowercase', 'uppercase', 'blank', 'slug', 'hexColor', 'semver',
+        'startsWith', 'endsWith', 'contains', 'multipleOf', 'unique',
+        'countryCode', 'currencyCode', 'languageCode', 'iban', 'luhn',
     ];
 
     /**

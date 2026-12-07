@@ -118,14 +118,34 @@ final class SchemaImporterTest extends TestCase
 
         yield 'a uuid' => [['type' => 'string', 'format' => 'uuid'], [['123e4567-e89b-12d3-a456-426614174000', []], ['a', [': value must be a UUID']]]];
 
-        yield 'a date' => [['type' => 'string', 'format' => 'date'], [['2026-12-04', []], ['2026-02-30', [': value must be a date in the format Y-m-d']]]];
+        yield 'a date' => [['type' => 'string', 'format' => 'date'], [['2026-12-04', []], ['2026-02-30', [': value must be a date (YYYY-MM-DD)']]]];
+
+        yield 'a date and time' => [['type' => 'string', 'format' => 'date-time'], [['2026-12-04T10:20:30Z', []], ['2026-12-04', [': value must be a date and time (RFC 3339)']]]];
+
+        yield 'a time' => [['type' => 'string', 'format' => 'time'], [['10:20:30Z', []], ['10:20', [': value must be a time (RFC 3339)']]]];
+
+        yield 'a duration' => [['type' => 'string', 'format' => 'duration'], [['P1D', []], ['1D', [': value must be a duration (ISO 8601)']]]];
+
+        yield 'an IPv4' => [['type' => 'string', 'format' => 'ipv4'], [['10.0.0.1', []], ['::1', [': value must be an IPv4 address']]]];
+
+        yield 'an IPv6' => [['type' => 'string', 'format' => 'ipv6'], [['::1', []], ['10.0.0.1', [': value must be an IPv6 address']]]];
+
+        yield 'a host name' => [['type' => 'string', 'format' => 'hostname'], [['example.com', []], ['-a', [': value must be a host name']]]];
+
+        yield 'a URI' => [['type' => 'string', 'format' => 'uri'], [['urn:isbn:1', []], ['/a', [': value must be a URI']]]];
+
+        yield 'a URI reference' => [['type' => 'string', 'format' => 'uri-reference'], [['/a', []], ['a b', [': value must be a URI reference']]]];
+
+        yield 'a JSON pointer' => [['type' => 'string', 'format' => 'json-pointer'], [['/a', []], ['a', [': value must be a JSON pointer']]]];
+
+        yield 'bytes' => [['type' => 'string', 'format' => 'byte'], [['aGk=', []], ['aGk', [': value must be base64']]]];
 
         yield 'a format that only describes' => [['type' => 'string', 'format' => 'password'], [['a', []]]];
 
         yield 'a format without a rule' => [
-            ['type' => 'string', 'format' => 'date-time'],
+            ['type' => 'string', 'format' => 'uri-template'],
             [['a', []]],
-            [['', 'format', 'Assert has no rule for the format date-time']],
+            [['', 'format', 'Assert has no rule for the format uri-template']],
         ];
 
         yield 'string keywords without a type' => [
@@ -163,8 +183,7 @@ final class SchemaImporterTest extends TestCase
 
         yield 'a multiple' => [
             ['type' => 'integer', 'multipleOf' => 2],
-            [[3, []]],
-            [['', 'multipleOf', 'Assert has no rule for multiples']],
+            [[4, []], [3, [': value must be a multiple of 2']]],
         ];
 
         yield 'a number format without a rule' => [
@@ -190,10 +209,9 @@ final class SchemaImporterTest extends TestCase
         yield 'contains anything' => [['type' => 'array', 'contains' => new stdClass()], [[[null], []], [[], [': value must contain at least one element']]]];
 
         yield 'array keywords without a rule' => [
-            ['type' => 'array', 'uniqueItems' => true, 'prefixItems' => [['type' => 'string']], 'contains' => new stdClass(), 'minContains' => 2, 'maxContains' => 3, 'unevaluatedItems' => false],
+            ['type' => 'array', 'prefixItems' => [['type' => 'string']], 'contains' => new stdClass(), 'minContains' => 2, 'maxContains' => 3, 'unevaluatedItems' => false],
             [[[1, 1], []]],
             [
-                ['', 'uniqueItems', 'Assert has no rule for it'],
                 ['', 'prefixItems', 'Assert has no rule for it'],
                 ['', 'minContains', 'Assert has no rule for it'],
                 ['', 'maxContains', 'Assert has no rule for it'],
@@ -202,10 +220,12 @@ final class SchemaImporterTest extends TestCase
             '3.1.1',
         ];
 
+        yield 'unique items' => [['type' => 'array', 'uniqueItems' => true], [[[1, 2], []], [[1, 1], [': value must contain no duplicates']]]];
+
         yield 'items of items' => [
-            ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['tags' => ['type' => 'array', 'items' => ['type' => 'integer', 'multipleOf' => 2]]]]],
-            [[[['tags' => [1]]], []]],
-            [['*.tags.*', 'multipleOf', 'Assert has no rule for multiples']],
+            ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['tags' => ['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uri-template']]]]],
+            [[[['tags' => ['a']]], []]],
+            [['*.tags.*', 'format', 'Assert has no rule for the format uri-template']],
         ];
 
         // objects
@@ -333,9 +353,9 @@ final class SchemaImporterTest extends TestCase
         yield 'not anything' => [['not' => new stdClass()], [[1, [': value must not be of type mixed, int given']]]];
 
         yield 'not of what has no rule' => [
-            ['not' => ['type' => 'integer', 'multipleOf' => 2]],
-            [[2, []]],
-            [['', 'multipleOf', 'Assert has no rule for multiples'], ['', 'not', 'a part of it has no rule, and without that part it would check the opposite']],
+            ['not' => ['type' => 'string', 'format' => 'uri-template']],
+            [['a', []]],
+            [['', 'format', 'Assert has no rule for the format uri-template'], ['', 'not', 'a part of it has no rule, and without that part it would check the opposite']],
         ];
 
         yield 'if then else' => [
@@ -367,12 +387,12 @@ final class SchemaImporterTest extends TestCase
 
         yield 'if alone' => [['if' => ['type' => 'string']], [[1, []]]];
 
-        yield 'if alone, with what has no rule' => [['if' => ['type' => 'integer', 'multipleOf' => 2]], [[1, []]]];
+        yield 'if alone, with what has no rule' => [['if' => ['type' => 'string', 'format' => 'uri-template']], [[1, []]]];
 
         yield 'if with what has no rule' => [
-            ['if' => ['type' => 'integer', 'multipleOf' => 2], 'then' => ['minimum' => 5]],
-            [[2, []]],
-            [['', 'multipleOf', 'Assert has no rule for multiples'], ['', 'if', 'a part of it has no rule, and without that part it would check the opposite']],
+            ['if' => ['type' => 'string', 'format' => 'uri-template'], 'then' => ['minLength' => 5]],
+            [['a', []]],
+            [['', 'format', 'Assert has no rule for the format uri-template'], ['', 'if', 'a part of it has no rule, and without that part it would check the opposite']],
         ];
 
         // references

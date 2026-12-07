@@ -51,8 +51,12 @@ The schema, put into a document of eugene-erg/open-api, comes out as OpenAPI 3.0
 | the same on `length()` / `count()` | `minLength`, `maxItems`, `minProperties`... |
 | `notEmpty` | `minLength: 1`, `minItems: 1`, `minProperties: 1` |
 | `equal` (strict), `in` (strict) | `const`, `enum` |
-| `matchesRegularExpression('/.../u')` | `pattern` |
-| `email`, `uuid`, `url`, `dateFormat('Y-m-d')` | `format`: `email`, `uuid`, `uri`, `date`, `date-time`, `time` |
+| `matchesRegularExpression('/.../u')`, `startsWith('a')`, `endsWith`, `contains`, `digits`, `alpha`, `alphanumeric` (ASCII), `slug`, `hexColor`, `ulid`, `semver` | `pattern`; several patterns join into one |
+| `email`, `uuid`, `url`, `uri`, `uriReference`, `hostname`, `ip(4)`, `ip(6)`, `date`, `dateTime`, `time`, `duration`, `jsonPointer`, `base64`, `dateFormat('Y-m-d')` | `format`: `email`, `uuid`, `uri`, `uri-reference`, `hostname`, `ipv4`, `ipv6`, `date`, `date-time`, `time`, `duration`, `json-pointer`, `byte` |
+| `ip()` | `anyOf` of `ipv4` and `ipv6` |
+| `multipleOf(2)` | `multipleOf` |
+| `unique` | `uniqueItems` |
+| `positive`, `negative` | `exclusiveMinimum: 0`, `exclusiveMaximum: 0` |
 | `keys`, `key(...)`, `exists` | `properties`, `required`, `additionalProperties` |
 | `optional()`, `nullable()`, `Assert::optional()` | not required; nullable |
 | `each`, `some` | `items`, `contains` |
@@ -62,7 +66,7 @@ A key is required when its rule fails on a missing key: `isString` makes it requ
 
 ## What stays out
 
-JSON Schema has no word for some rules: a callback, a class, a loose comparison, a comparison of two fields, a pattern with flags other than `u` and `D`. Such a rule is left out of the schema and listed in `$export->unexpressed` with its path and the reason:
+JSON Schema has no word for some rules: a callback, a class, a loose comparison, a comparison of two fields, a pattern with flags other than `u` and `D`, letters of every alphabet (`alpha(unicode: true)`), check digits (`iban`, `luhn`, `isbn`), lists of codes (`countryCode`...), `json`, `timezone`, `lowercase`, `blank`. Such a rule is left out of the schema and listed in `$export->unexpressed` with its path and the reason:
 
 ```php
 foreach ($export->unexpressed as $item) {
@@ -88,7 +92,7 @@ $import->unexpressed;              // what of the schema the rule could not say
 
 Data are checked as `json_decode($json, true)` gives them, or as objects. A key that is not required is checked only when present; with `additionalProperties: false` other keys are reported. A keyword without a declared type checks only values of its type, as JSON Schema says: `{"minLength": 2}` lets `5` through.
 
-Assert has no rule for some keywords: `multipleOf`, `uniqueItems`, `prefixItems`, `patternProperties`, `additionalProperties` with a schema, `dependentRequired`, formats other than `email`, `idn-email`, `uuid`, `date` and `int32`... They are listed in `$import->unexpressed`, and the rule is then looser than the schema. `oneOf` is checked as `anyOf` and listed too. A schema that contains itself is checked down to the first repeat.
+Assert has no rule for some keywords: `prefixItems`, `patternProperties`, `additionalProperties` with a schema, `dependentRequired`, the formats `uri-template`, `iri`, `regex`, `int64` and the like... They are listed in `$import->unexpressed`, and the rule is then looser than the schema. `oneOf` is checked as `anyOf` and listed too. A schema that contains itself is checked down to the first repeat.
 
 ## The rule as code
 
@@ -139,7 +143,7 @@ final class Schemas
      * The schema User.
      *
      * Not checked:
-     * - age, multipleOf: Assert has no rule for multiples
+     * - age, format: Assert has no rule for the format decimal
      */
     public static function user(): Rule
     {

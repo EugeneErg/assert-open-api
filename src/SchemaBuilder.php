@@ -114,6 +114,7 @@ final class SchemaBuilder
                 anyOf: $anyOf,
                 allOf: $allOf,
                 not: $not,
+                multipleOf: $shape->multipleOf,
                 minimum: $shape->minimum,
                 maximum: $shape->maximum,
                 exclusiveMinimum: $shape->exclusiveMinimum,
@@ -127,6 +128,7 @@ final class SchemaBuilder
                 anyOf: $anyOf,
                 allOf: $allOf,
                 not: $not,
+                multipleOf: $shape->multipleOf,
                 minimum: $shape->minimum,
                 maximum: $shape->maximum,
                 exclusiveMinimum: $shape->exclusiveMinimum,
@@ -144,6 +146,7 @@ final class SchemaBuilder
                 not: $not,
                 minItems: $count[0],
                 maxItems: $count[1],
+                uniqueItems: $shape->uniqueItems,
                 contains: $shape->contains === null ? null : $this->build($shape->contains),
                 if: $if,
                 then: $then,
@@ -259,6 +262,8 @@ final class SchemaBuilder
             : [$types, $alternatives === null ? null : new UntypedSchema(anyOf: $alternatives)];
 
         return new UntypedSchema(
+            // a format of a shape without a type: one more format of a string, or an alternative of one
+            format: $shape->types === null ? $shape->format : null,
             anyOf: $anyOf,
             allOf: $this->parts($shape, $schema),
             not: $shape->not === null ? null : $this->build($shape->not),

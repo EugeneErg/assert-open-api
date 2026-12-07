@@ -27,6 +27,10 @@ final class Shape
 
     public ?string $format = null;
 
+    public float|int|null $multipleOf = null;
+
+    public bool $uniqueItems = false;
+
     public float|int|null $minimum = null;
 
     public float|int|null $maximum = null;
