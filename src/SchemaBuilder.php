@@ -84,8 +84,9 @@ final class SchemaBuilder
      */
     private static function types(Shape $shape): ?array
     {
-        $asArray = $shape->items !== null || $shape->contains !== null;
-        $asObject = $shape->properties !== [] || !$shape->additionalProperties;
+        // keys checked: an object, its elements the values of the keys
+        $asArray = $shape->propertyNames === null && ($shape->items !== null || $shape->contains !== null);
+        $asObject = $shape->properties !== [] || !$shape->additionalProperties || $shape->propertyNames !== null;
         $types = $shape->types ?? array_keys(array_filter([
             'array' => $asArray || (!$asObject && ($shape->minCount !== null || $shape->maxCount !== null)),
             'object' => $asObject,
@@ -179,7 +180,8 @@ final class SchemaBuilder
                 not: $not,
                 minProperties: $count[0],
                 maxProperties: $count[1],
-                additionalProperties: $shape->additionalProperties,
+                propertyNames: $shape->propertyNames === null ? null : $this->build($shape->propertyNames),
+                additionalProperties: $shape->additionalProperties && $shape->propertyNames !== null && $shape->items !== null ? $this->build($shape->items) : $shape->additionalProperties,
                 if: $if,
                 then: $then,
                 else: $else,

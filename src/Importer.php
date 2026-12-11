@@ -33,6 +33,11 @@ use Closure;
 final class Importer
 {
     /** formats that only describe a value: no rule checks them */
+    /** the keys of JSON that PHP makes integers: the pattern of JSON Schema, and the same for preg_match() */
+    private const string INTEGER_KEY_PATTERN = '^(?:0|-?[1-9][0-9]*)$';
+
+    private const string INTEGER_KEY = '/^(?:0|-?[1-9][0-9]*)$/';
+
     private const array ANNOTATIONS = ['int64', 'float', 'double', 'binary', 'password'];
 
     /** @var list<Unexpressed> */
@@ -256,10 +261,25 @@ final class Importer
             $rules[] = self::start([...$path, $key])->exists();
         }
 
+        $keys = $schema->propertyNames === null ? null : $this->names($schema->propertyNames, $path, $prefix);
+
+        if ($keys !== null) {
+            $rules[] = Assert::eachKey(self::ref($path), $keys);
+        }
+
+        // the schema of values of a map: of every key, when no key is described apart
+        $map = $schema->properties->items === [] && $schema->patternProperties->items === [];
+        $values = $map && $schema->additionalProperties instanceof AbstractSchema
+            ? $this->chain($schema->additionalProperties, self::start([]), [], self::label([...$path, '*'], $prefix))
+            : null;
+
+        if ($values !== null) {
+            $rules[] = Assert::each(self::ref($path), $values);
+        }
+
         foreach ([
-            'additionalProperties' => $schema->additionalProperties instanceof AbstractSchema,
+            'additionalProperties' => !$map && $schema->additionalProperties instanceof AbstractSchema,
             'patternProperties' => $schema->patternProperties->items !== [],
-            'propertyNames' => $schema->propertyNames !== null,
             'dependentRequired' => $schema->dependentRequired->items !== [],
             'dependentSchemas' => $schema->dependentSchemas->items !== [],
             'unevaluatedProperties' => $schema->unevaluatedProperties !== null,
@@ -304,6 +324,56 @@ final class Importer
         $this->skip($path, $prefix, 'format', 'Assert has no rule for the format ' . $format);
 
         return $chain;
+    }
+
+    /**
+     * The rule of a key by propertyNames. A key of JSON is a string, and PHP makes one of digits an integer:
+     * a schema of strings that leaves such keys out (not: {pattern: INTEGER_KEY}) wants strings only,
+     * and a schema of such keys alone wants integers.
+     *
+     * @param list<int|string> $path
+     */
+    private function names(AbstractSchema $schema, array $path, string $prefix): ?Rule
+    {
+        $schema = $schema instanceof DeferredSchema ? $schema->resolve() : $schema;
+
+        if ($schema instanceof AbstractEnumSchema) {
+            $values = [];
+
+            foreach (self::native($schema->enums) as $value) {
+                $values[] = \is_string($value) && preg_match(self::INTEGER_KEY, $value) === 1 ? (int) $value : $value;
+            }
+
+            return self::start([])->in($values);
+        }
+
+        $digits = $schema instanceof StringSchema ? $schema->not : null;
+        $strict = $digits instanceof StringSchema && $digits->pattern === self::INTEGER_KEY_PATTERN;
+
+        if (!$schema instanceof StringSchema || $schema->allOf->items !== [] || $schema->anyOf->items !== [] || $schema->oneOf->items !== []
+            || $schema->if !== null || ($digits !== null && !$strict)) {
+            $this->skip($path, $prefix, 'propertyNames', 'Assert checks a key by a schema of strings only');
+
+            return null;
+        }
+
+        if ($schema->pattern === self::INTEGER_KEY_PATTERN) {
+            return self::start([])->type('int');
+        }
+
+        if ($strict) {
+            return $this->string($schema, self::start([])->type('string'), $path, $prefix);
+        }
+
+        $chain = $this->string($schema, self::start([]), $path, $prefix);
+
+        if ($chain->rules === []) {
+            return null;
+        }
+
+        $this->skip($path, $prefix, 'propertyNames', 'a key of digits is an integer in PHP: the rules of strings skip it');
+
+        return Assert::when(Assert::isString(Assert::value()), $chain);
     }
 
     /**
