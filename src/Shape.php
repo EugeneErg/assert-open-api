@@ -27,6 +27,9 @@ final class Shape
 
     public ?string $format = null;
 
+    /** @var null|class-string the class whose attributes describe the value: its schema stands here */
+    public ?string $class = null;
+
     public float|int|null $multipleOf = null;
 
     public bool $uniqueItems = false;

@@ -15,6 +15,7 @@ use EugeneErg\Assert\Rules\AllOf;
 use EugeneErg\Assert\Rules\AnyOf;
 use EugeneErg\Assert\Rules\Each;
 use EugeneErg\Assert\Rules\Keys;
+use EugeneErg\Assert\Rules\Nested;
 use EugeneErg\Assert\Rules\Not;
 use EugeneErg\Assert\Rules\Predicate;
 use EugeneErg\Assert\Rules\Sequence;
@@ -72,6 +73,9 @@ final class Collector
     /** @var list<Unexpressed> */
     public array $unexpressed = [];
 
+    /** @var array<class-string, Shape> the classes met, each described once */
+    public array $classes = [];
+
     public function visit(Rule $rule, Shape $node, Scope $scope): void
     {
         match (true) {
@@ -85,6 +89,7 @@ final class Collector
             $rule instanceof When => $this->when($rule, $node, $scope),
             $rule instanceof Each => $this->each($rule, $node, $scope),
             $rule instanceof Keys => $this->keys($rule, $node, $scope),
+            $rule instanceof Nested => $this->nested($rule, $node, $scope),
             $rule instanceof Predicate => $this->predicate($rule, $node, $scope),
             default => $this->skip($scope->label([]), $rule::class, 'a rule of its own'),
         };
@@ -146,6 +151,14 @@ final class Collector
             return;
         }
 
+        // not(blank(x)): some text, a character that is not white space
+        if ($rule instanceof Predicate && $rule->code === 'blank' && ($path = self::path(self::subject($rule))) !== null) {
+            $this->ecma(self::at($node, $path), '\S');
+            $this->require($node, $path, $scope);
+
+            return;
+        }
+
         // a part left out of "not" would make it reject more than the rule does
         $not = $this->whole($rule, $scope->withoutRequired(), 'not', 'the negation of a rule JSON Schema cannot say whole');
 
@@ -162,6 +175,14 @@ final class Collector
         if ($when->else === null && $condition instanceof Predicate && $condition->code === 'exists'
             && ($path = self::path(self::subject($condition))) !== null) {
             $this->visit($when->then, $node, $scope->optional($path));
+
+            return;
+        }
+
+        // an enum of attributes: its case if an object, its value otherwise; JSON has no cases, only values
+        if ($when->else !== null && $condition instanceof Predicate && $condition->code === 'type' && $condition->options === ['type' => 'object']
+            && $when->then instanceof Predicate && $when->then->code === 'type' && \is_string($enum = $when->then->options['type'] ?? null) && enum_exists($enum)) {
+            $this->visit($when->else, $node, $scope);
 
             return;
         }
@@ -198,6 +219,56 @@ final class Collector
         } else {
             $target->items = $elements;
         }
+    }
+
+    /**
+     * A class: its schema stands at the subject; the class itself is described once, under its own name.
+     */
+    private function nested(Nested $nested, Shape $node, Scope $scope): void
+    {
+        if ($nested->subject->level !== 0) {
+            $this->skip($scope->label([]), 'attributes', 'a value outside the one checked');
+
+            return;
+        }
+
+        self::at($node, $nested->subject->path)->class = $nested->class;
+        $this->require($node, $nested->subject->path, $scope);
+
+        if (!isset($this->classes[$nested->class])) {
+            // set before the rules are read: a class that holds itself meets itself there
+            $this->classes[$nested->class] = $shape = new Shape();
+            $shape->restrictTypes(['object']);
+            $rule = $nested->rule();
+
+            if ($rule !== null) {
+                $this->visit($rule, $shape, new Scope(prefix: self::name($nested->class)));
+            }
+
+            // a key with a default may be left out: it takes the default
+            $defaults = $nested->defaults();
+            $required = [];
+
+            foreach ($shape->required as $key) {
+                if (!\array_key_exists($key, $defaults)) {
+                    $required[] = $key;
+                }
+            }
+
+            $shape->required = $required;
+        }
+    }
+
+    /**
+     * The short name of a class, as components name schemas: Order.
+     *
+     * @param class-string $class
+     */
+    public static function name(string $class): string
+    {
+        $position = strrpos($class, '\\');
+
+        return $position === false ? $class : substr($class, $position + 1);
     }
 
     private function keys(Keys $keys, Shape $node, Scope $scope): void

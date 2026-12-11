@@ -15,6 +15,7 @@ use EugeneErg\Assert\Rules\AllOf;
 use EugeneErg\Assert\Rules\AnyOf;
 use EugeneErg\Assert\Rules\Each;
 use EugeneErg\Assert\Rules\Keys;
+use EugeneErg\Assert\Rules\Nested;
 use EugeneErg\Assert\Rules\Not;
 use EugeneErg\Assert\Rules\Predicate;
 use EugeneErg\Assert\Rules\Sequence;
@@ -91,6 +92,9 @@ final readonly class RulePrinter
             $rule instanceof Each => Code::call($rule->some ? 'Assert::some' : 'Assert::each', self::expression($rule->subject), self::rule($rule->rule)),
             $rule instanceof Keys => Code::call('Assert::keys', self::expression($rule->subject), ...self::keys($rule)),
             $rule instanceof When => self::when($rule),
+            // the rule a class of attributes is, wherever it stands
+            $rule instanceof Nested && $rule->subject->level === 0 && $rule->subject->path === [] => Code::call('Assert::attributes', new Code('\\' . $rule->class . '::class')),
+            $rule instanceof Nested => Code::call('new \\' . Nested::class, self::expression($rule->subject), new Code('\\' . $rule->class . '::class')),
             default => throw new LogicException(\sprintf('A rule of class %s has no code to print.', $rule::class)),
         };
     }
