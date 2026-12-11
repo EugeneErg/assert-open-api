@@ -1,0 +1,18 @@
+{"openapi":"3.1.0","info":{"title":"Shop","version":"1"},"paths":{},
+"components":{"schemas":{
+ "Order":{"type":"object","description":"An order of a customer.","required":["id","lines","status"],"properties":{
+   "id":{"type":"string","format":"uuid"},
+   "lines":{"type":"array","minItems":1,"items":{"$ref":"#/components/schemas/Line"}},
+   "status":{"$ref":"#/components/schemas/Status"},
+   "email":{"type":["string","null"],"format":"email","description":"Where to send the receipt."},
+   "tags":{"type":"array","uniqueItems":true,"items":{"type":"string","maxLength":20}},
+   "gift":{"anyOf":[{"$ref":"#/components/schemas/Line"},{"type":"null"}]},
+   "address":{"type":"object","required":["city"],"properties":{"city":{"type":"string","minLength":1},"zip":{"type":"string","pattern":"^[0-9]{5}$"}}},
+   "priority":{"type":"integer","minimum":1,"maximum":5,"default":3},
+   "x-ray":{"type":"string"},
+   "kind":{"type":"string","enum":["a","b"]},
+   "score":{"type":"number","exclusiveMinimum":0,"multipleOf":0.5}}},
+ "Line":{"type":"object","required":["sku","qty"],"properties":{"sku":{"type":"string","pattern":"^[A-Z0-9-]+$"},"qty":{"type":"integer","minimum":1},"limit":{"type":"integer","maximum":1000,"default":100}}},
+ "Status":{"type":"string","enum":["new","in-progress","paid"]},
+ "Category":{"type":"object","required":["name"],"properties":{"name":{"type":"string"},"children":{"type":"array","items":{"$ref":"#/components/schemas/Category"}}}}
+}}}

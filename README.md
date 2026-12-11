@@ -173,6 +173,44 @@ final class Schemas
 Schemas::user()->violations($request->toArray());
 ```
 
+## Classes with attributes for a whole document
+
+`DtoPrinter` writes each object schema as a class and each enum of strings as an enum, with the attributes of eugene-erg/assert that check them; an object inside a property becomes a class of its own (`Order` + `address` is `OrderAddress`). What an attribute cannot say is listed in the comment of the class.
+
+```php
+use EugeneErg\AssertOpenApi\DtoPrinter;
+
+foreach ((new DtoPrinter())->print($openapi->components->schemas->items, 'App\Dto') as $class => $code) {
+    file_put_contents("src/Dto/{$class}.php", $code);
+}
+```
+
+```php
+final readonly class Order
+{
+    /**
+     * @param array<Line> $lines
+     */
+    public function __construct(
+        #[A\Uuid]
+        public string $id,
+        #[A\Count(min: 1)]
+        #[A\Each(Line::class)]
+        public array $lines,
+        public Status $status,
+        #[A\Email]
+        public ?string $email = null,
+        #[A\GreaterThanOrEqual(1)]
+        #[A\LessThanOrEqual(5)]
+        public int $priority = 3,
+    ) {}
+}
+
+Assert::attributes(Order::class)->violations($request->toArray());
+```
+
+A key that may be missing is `null` when it is, unless the schema gives a default. `allOf` of one schema is that schema, and `anyOf` of a schema and `null` is that schema or `null`; other compositions are listed as not checked. A class written again overwrites the one before: keep what you add to it elsewhere.
+
 ## Development
 
 ```bash
