@@ -20,6 +20,14 @@ final readonly class SchemaExporter
         $collector = new Collector();
         $collector->visit($rule, $shape, new Scope());
 
-        return new Export((new SchemaBuilder())->build($shape), $collector->unexpressed);
+        $builder = new SchemaBuilder($collector->classes);
+        $schema = $builder->build($shape);
+        $components = [];
+
+        foreach ($builder->classes as $class => $component) {
+            $components[Collector::name($class)] = $component;
+        }
+
+        return new Export($schema, $collector->unexpressed, $components);
     }
 }

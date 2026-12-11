@@ -18,6 +18,8 @@ use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use EugeneErg\Assert\Rules\Nested;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Line;
 use stdClass;
 use Override;
 
@@ -195,6 +197,10 @@ final class RulePrinterTest extends TestCase
         yield 'in a chain' => [static fn(): Rule => Assert::key('a')->ip(4)->startsWith('1'), "Assert::key('a')->ip(4)->startsWith('1')"];
 
         yield 'an email' => [static fn(): Rule => Assert::email(Assert::value()), 'Assert::email(Assert::value())'];
+
+        yield 'attributes' => [static fn(): Rule => Assert::attributes(Line::class), 'Assert::attributes(\\' . Line::class . '::class)'];
+
+        yield 'attributes at a key' => [static fn(): Rule => new Nested(Assert::ref('a'), stdClass::class), "new \\EugeneErg\\Assert\\Rules\\Nested(Assert::ref('a'), \\stdClass::class)"];
 
         yield 'an international email' => [static fn(): Rule => Assert::email(Assert::value(), true), 'Assert::email(Assert::value(), true)'];
 

@@ -529,6 +529,17 @@ final class SchemaExporterTest extends TestCase
             [['', 'startsWith', 'an operand that is not a string']],
         ];
 
+        yield 'not blank' => [
+            static fn(): Rule => Assert::not(Assert::blank(Assert::ref('a'))),
+            self::object(['a' => ['type' => 'string', 'pattern' => '\S']], ['a']),
+        ];
+
+        yield 'not blank, of something else' => [
+            static fn(): Rule => Assert::not(Assert::blank(Assert::length(Assert::value()))),
+            [],
+            [['', 'blank', 'a rule about the length'], ['', 'not', 'the negation of a rule JSON Schema cannot say whole']],
+        ];
+
         yield 'two patterns' => [
             static fn(): Rule => Assert::all(Assert::startsWith(Assert::value(), 'a'), Assert::endsWith(Assert::value(), 'b')),
             ['type' => 'string', 'pattern' => '^(?=[\s\S]*?(?:^a))(?=[\s\S]*?(?:b$))'],

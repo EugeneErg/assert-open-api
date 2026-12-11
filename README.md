@@ -66,6 +66,23 @@ A key is required when its rule fails on a missing key: `isString` makes it requ
 
 ## What stays out
 
+### Classes of attributes
+
+A class checked by its attributes (`Assert::attributes(Order::class)`) becomes a component: the export lists the schemas of every class it meets in `$export->components`, by short name, and the schema refers to them by `$ref`. A class that holds itself (a tree) is a `$ref` to itself.
+
+```php
+$export = (new SchemaExporter())->export(Assert::attributes(Order::class));
+
+new Openapi(
+    info: new Info('Shop', '1'),
+    components: new Components(schemas: new Schemas(...$export->components)), // Order, Line
+);
+```
+
+- A property with a default is not `required`: a request may leave it out.
+- An enum is the values of its cases; `?Line` is `nullable` around the `$ref`.
+- `#[NotBlank]` is `pattern: \S`.
+
 JSON Schema has no word for some rules: a callback, a class, a loose comparison, a comparison of two fields, a pattern with flags other than `u` and `D`, letters of every alphabet (`alpha(unicode: true)`), check digits (`iban`, `luhn`, `isbn`), lists of codes (`countryCode`...), `json`, `timezone`, `lowercase`, `blank`. Such a rule is left out of the schema and listed in `$export->unexpressed` with its path and the reason:
 
 ```php

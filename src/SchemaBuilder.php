@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EugeneErg\AssertOpenApi;
 
 use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchema;
+use EugeneErg\OpenApi\Components\Schemas\Abstract\DeferredSchema;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchemas;
 use EugeneErg\OpenApi\Components\Schemas\Array\Schema as ArraySchema;
 use EugeneErg\OpenApi\Components\Schemas\Boolean\EnumSchema as BooleanEnum;
@@ -34,8 +35,26 @@ use EugeneErg\OpenApi\Components\Schemas\Untyped\Values;
  */
 final class SchemaBuilder
 {
+    /** @var array<class-string, AbstractSchema> the schemas of the classes built so far */
+    public array $classes = [];
+
+    /** @var array<class-string, bool> the classes being built: one met inside itself is a reference */
+    private array $building = [];
+
+    /**
+     * @param array<class-string, Shape> $shapes the classes the rule refers to
+     */
+    public function __construct(private readonly array $shapes = []) {}
+
     public function build(Shape $shape): AbstractSchema
     {
+        if ($shape->class !== null) {
+            $schema = $this->schemaOf($shape->class);
+
+            // a reference has no siblings in OpenAPI 3.0: the flag goes on a schema around it
+            return $shape->nullable ? new UntypedSchema(nullable: true, allOf: new Schemas($schema)) : $schema;
+        }
+
         $types = self::types($shape);
 
         if ($shape->enum !== null) {
@@ -298,5 +317,29 @@ final class SchemaBuilder
     private static function never(): AbstractSchema
     {
         return new UntypedSchema(not: new UntypedSchema());
+    }
+
+    /**
+     * The schema of a class, built once; inside itself, a deferred reference to it.
+     *
+     * @param class-string $class
+     */
+    private function schemaOf(string $class): AbstractSchema
+    {
+        if ($this->building[$class] ?? false) {
+            // read once the class is built, which it is by then
+            // @phpstan-ignore offsetAccess.notFound
+            return new DeferredSchema(fn(): AbstractSchema => $this->classes[$class]);
+        }
+
+        if (!isset($this->classes[$class])) {
+            $this->building[$class] = true;
+            // the collector describes every class it marks
+            // @phpstan-ignore offsetAccess.notFound
+            $this->classes[$class] = $this->build($this->shapes[$class]);
+            unset($this->building[$class]);
+        }
+
+        return $this->classes[$class];
     }
 }

@@ -1,0 +1,235 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EugeneErg\AssertOpenApi\Tests;
+
+use Closure;
+use EugeneErg\Assert\Assert;
+use EugeneErg\Assert\Expressions\Ref;
+use EugeneErg\Assert\Rule;
+use EugeneErg\Assert\Rules\Sequence;
+use EugeneErg\Assert\Rules\Nested;
+use EugeneErg\AssertOpenApi\Collector;
+use EugeneErg\AssertOpenApi\Export;
+use EugeneErg\AssertOpenApi\SchemaBuilder;
+use EugeneErg\AssertOpenApi\SchemaExporter;
+use EugeneErg\AssertOpenApi\Scope;
+use EugeneErg\AssertOpenApi\Shape;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Category;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Line;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Order;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Settings;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Status;
+use EugeneErg\AssertOpenApi\Unexpressed;
+use EugeneErg\OpenApi\Builder;
+use EugeneErg\OpenApi\Components;
+use EugeneErg\OpenApi\Components\Schemas\Untyped\Schemas;
+use EugeneErg\OpenApi\Info;
+use EugeneErg\OpenApi\Openapi;
+use EugeneErg\OpenApi\Version;
+use JsonException;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use stdClass;
+
+/**
+ * Classes of attributes become components, referred to by $ref.
+ *
+ * @internal
+ */
+#[CoversClass(SchemaExporter::class)]
+#[CoversClass(Collector::class)]
+#[CoversClass(Scope::class)]
+#[CoversClass(Shape::class)]
+#[CoversClass(SchemaBuilder::class)]
+#[CoversClass(Export::class)]
+#[CoversClass(Unexpressed::class)]
+final class ClassesTest extends TestCase
+{
+    /**
+     * @throws JsonException
+     */
+    public function testAClassAndTheClassesInside(): void
+    {
+        $export = (new SchemaExporter())->export(Assert::attributes(Order::class));
+
+        self::assertSame([], $export->unexpressed);
+        self::assertSame(['Line', 'Order'], array_keys($export->components));
+        self::assertSame($export->components['Order'] ?? null, $export->schema);
+        self::assertSame([
+            'Line' => [
+                'type' => 'object',
+                'properties' => [
+                    'sku' => ['type' => 'string', 'pattern' => '^[A-Z0-9-]+$'],
+                    'qty' => ['type' => 'integer', 'minimum' => 0, 'exclusiveMinimum' => true],
+                    'limit' => ['type' => 'integer', 'maximum' => 1000],
+                ],
+                'required' => ['sku', 'qty'],
+            ],
+            'Order' => [
+                'type' => 'object',
+                'properties' => [
+                    'id' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 36],
+                    'lines' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Line'], 'minItems' => 1],
+                    'status' => ['type' => 'string', 'enum' => ['new', 'paid']],
+                    'gift' => ['nullable' => true, 'allOf' => [['$ref' => '#/components/schemas/Line']]],
+                    'email' => ['type' => 'string', 'nullable' => true, 'format' => 'email'],
+                ],
+                'required' => ['id', 'lines', 'status'],
+            ],
+        ], self::render($export, Version::V303));
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testAClassThatHoldsItself(): void
+    {
+        $export = (new SchemaExporter())->export(Assert::attributes(Category::class));
+
+        self::assertSame([], $export->unexpressed);
+        self::assertSame([
+            'Category' => [
+                'type' => 'object',
+                'properties' => [
+                    'name' => ['type' => 'string', 'pattern' => '\S'],
+                    'children' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Category']],
+                ],
+                'required' => ['name'],
+            ],
+        ], self::render($export, Version::V310));
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testAClassAtAKey(): void
+    {
+        $export = (new SchemaExporter())->export(Assert::all(new Nested(Assert::ref('line'), Line::class)));
+
+        self::assertSame(['Line'], array_keys($export->components));
+        self::assertSame([], $export->unexpressed);
+        self::assertSame(
+            ['type' => 'object', 'properties' => ['line' => ['$ref' => '#/components/schemas/Line']], 'required' => ['line']],
+            self::render(new Export($export->schema, components: ['Test' => $export->schema, ...$export->components]), Version::V303)['Test'] ?? null,
+        );
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testAClassWithoutProperties(): void
+    {
+        $export = (new SchemaExporter())->export(Assert::attributes(stdClass::class));
+
+        self::assertSame(['stdClass' => ['type' => 'object']], self::render($export, Version::V303));
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testDefaultsAreNotRequired(): void
+    {
+        $export = (new SchemaExporter())->export(Assert::attributes(Settings::class));
+
+        $schema = self::render($export, Version::V303)['Settings'] ?? null;
+
+        self::assertIsArray($schema);
+        self::assertSame(['second', 'fourth'], $schema['required'] ?? null);
+    }
+
+    public function testAClassOutsideTheValue(): void
+    {
+        $export = (new SchemaExporter())->export(new Nested(Assert::parent(1, 'a'), Line::class));
+
+        self::assertSame([], $export->components);
+        self::assertEquals([new Unexpressed('', 'attributes', 'a value outside the one checked')], $export->unexpressed);
+    }
+
+    public function testShortNames(): void
+    {
+        self::assertSame('Order', Collector::name(Order::class));
+        self::assertSame('stdClass', Collector::name(stdClass::class));
+    }
+
+    /**
+     * A rule like the one of an enum, but not it, stays a condition.
+     *
+     * @param Closure(): Rule $rule
+     *
+     * @throws JsonException
+     */
+    #[DataProvider('provideLooksLikeAnEnumCases')]
+    public function testLooksLikeAnEnum(Closure $rule): void
+    {
+        $exporter = new SchemaExporter();
+        $else = Assert::in(Assert::value(), ['a']);
+
+        self::assertNotSame(self::schema($exporter->export($else)), self::schema($exporter->export($rule())));
+    }
+
+    /**
+     * @return iterable<string, array{Closure(): Rule}>
+     */
+    public static function provideLooksLikeAnEnumCases(): iterable
+    {
+        $value = static fn(): Ref => Assert::value();
+        $enum = static fn(): Rule => Assert::instanceOf($value(), Status::class);
+        $values = static fn(): Rule => Assert::in($value(), ['a']);
+
+        yield 'no else' => [static fn(): Rule => Assert::when(Assert::isObject($value()), $enum())];
+
+        yield 'a condition of another rule' => [static fn(): Rule => Assert::when(Assert::exists($value()), $enum(), $values())];
+
+        yield 'a condition of its own' => [static fn(): Rule => Assert::when(new Sequence(Assert::isObject($value())), $enum(), $values())];
+
+        yield 'a condition on another type' => [static fn(): Rule => Assert::when(Assert::isArray($value()), $enum(), $values())];
+
+        yield 'then of its own' => [static fn(): Rule => Assert::when(Assert::isObject($value()), new Sequence($enum()), $values())];
+
+        yield 'then of another rule' => [static fn(): Rule => Assert::when(Assert::isObject($value()), Assert::exists($value()), $values())];
+
+        yield 'then of a class' => [static fn(): Rule => Assert::when(Assert::isObject($value()), Assert::instanceOf($value(), stdClass::class), $values())];
+    }
+
+    /**
+     * The schema as JSON, in OpenAPI 3.1 which says conditions.
+     *
+     * @return array<array-key, mixed>
+     *
+     * @throws JsonException
+     */
+    private static function schema(Export $export): array
+    {
+        $schema = self::render(new Export($export->schema, components: ['Test' => $export->schema]), Version::V310)['Test'] ?? null;
+        self::assertIsArray($schema);
+
+        return $schema;
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     *
+     * @throws JsonException
+     */
+    private static function render(Export $export, Version $version): array
+    {
+        $openapi = new Openapi(
+            info: new Info('test', '1'),
+            components: new Components(schemas: new Schemas(...$export->components)),
+            version: $version,
+        );
+        $files = (new Builder(...['openapi.json' => $openapi]))->prepareToSave();
+        $document = json_decode((string) json_encode($files['openapi.json'] ?? null), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($document);
+        $components = $document['components'] ?? null;
+        self::assertIsArray($components);
+        $schemas = $components['schemas'] ?? null;
+        self::assertIsArray($schemas);
+
+        // @var array<string, mixed> $schemas
+        return $schemas;
+    }
+}
