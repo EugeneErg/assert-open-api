@@ -14,6 +14,7 @@ use EugeneErg\Assert\Rule;
 use EugeneErg\Assert\Rules\AllOf;
 use EugeneErg\Assert\Rules\AnyOf;
 use EugeneErg\Assert\Rules\Each;
+use EugeneErg\Assert\Rules\EachKey;
 use EugeneErg\Assert\Rules\Keys;
 use EugeneErg\Assert\Rules\Nested;
 use EugeneErg\Assert\Rules\Not;
@@ -67,6 +68,9 @@ final class Collector
         'semver' => '^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$',
     ];
 
+    /** the keys of JSON that PHP makes integers */
+    private const string INTEGER_KEY = '^(?:0|-?[1-9][0-9]*)$';
+
     /** formats of dateFormat() that JSON Schema names */
     private const array DATE_FORMATS = ['Y-m-d' => 'date', 'Y-m-d\TH:i:sP' => 'date-time', 'H:i:s' => 'time'];
 
@@ -88,6 +92,7 @@ final class Collector
             $rule instanceof Not => $this->not($rule->rule, $node, $scope),
             $rule instanceof When => $this->when($rule, $node, $scope),
             $rule instanceof Each => $this->each($rule, $node, $scope),
+            $rule instanceof EachKey => $this->eachKey($rule, $node, $scope),
             $rule instanceof Keys => $this->keys($rule, $node, $scope),
             $rule instanceof Nested => $this->nested($rule, $node, $scope),
             $rule instanceof Predicate => $this->predicate($rule, $node, $scope),
@@ -219,6 +224,46 @@ final class Collector
         } else {
             $target->items = $elements;
         }
+    }
+
+    /**
+     * The keys of an object: propertyNames. A key of JSON is a string; PHP makes one of digits an integer.
+     */
+    private function eachKey(EachKey $each, Shape $node, Scope $scope): void
+    {
+        $path = $each->subject->level === 0 ? $each->subject->path : null;
+
+        if ($path === null) {
+            $this->skip($scope->label([]), 'eachKey', 'a key of a value outside the one checked');
+
+            return;
+        }
+
+        $target = self::at($node, $path);
+        $this->require($node, $path, $scope);
+        $keys = $this->fresh($each->rule, $scope->element($path));
+        $types = $keys->types ?? ['string'];
+
+        if (!\in_array('string', $types, true)) {
+            // an integer key is a string of digits in JSON
+            if ($types !== ['integer'] || $keys->minimum !== null || $keys->maximum !== null || $keys->multipleOf !== null) {
+                $this->skip($scope->label([...$path, '*']), 'eachKey', 'a key of JSON is a string, and only an integer key is a pattern of it');
+
+                return;
+            }
+
+            $keys->pattern = self::INTEGER_KEY;
+        } elseif (!\in_array('integer', $types, true) && $keys->types !== null) {
+            // a string key, not an integer one: PHP makes a key of digits an integer
+            $digits = new Shape();
+            $digits->types = ['string'];
+            $digits->pattern = self::INTEGER_KEY;
+            $keys->free($keys->not !== null)->not = $digits;
+        }
+
+        $keys->types = ['string'];
+        $keys->enum = $keys->enum === null ? null : array_map(static fn(mixed $key): mixed => \is_int($key) ? (string) $key : $key, $keys->enum);
+        $target->propertyNames = $keys;
     }
 
     /**

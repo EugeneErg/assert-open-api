@@ -47,12 +47,17 @@ final class RoundTripTest extends TestCase
     public function testARuleComesBackFromItsDocument(): void
     {
         $rule = Assert::all(
-            Assert::keys(Assert::value(), ['name', 'email'], ['age', 'tags', 'role']),
+            Assert::keys(Assert::value(), ['name', 'email'], ['age', 'tags', 'role', 'scores', 'ids']),
             Assert::key('name')->isString()->length()->between(1, 50),
             Assert::key('email')->email(),
             Assert::key('age')->optional()->isInteger()->greaterThanOrEqual(18),
             Assert::key('tags')->optional()->each(Assert::isString(Assert::value())),
             Assert::key('role')->nullable()->in(['admin', 'user']),
+            Assert::key('scores')->optional()->rule(Assert::all(
+                Assert::eachKey(Assert::ref('scores'), Assert::that(Assert::value())->isString()->length()->lessThanOrEqual(3)),
+                Assert::each(Assert::ref('scores'), Assert::isInteger(Assert::value())),
+            )),
+            Assert::key('ids')->optional()->rule(Assert::eachKey(Assert::ref('ids'), Assert::isInteger(Assert::value()))),
         );
         $openapi = new Openapi(
             info: new Info('test', '1'),
@@ -74,6 +79,11 @@ final class RoundTripTest extends TestCase
             ['name' => '', 'email' => 'ann'],
             ['email' => 'ann@example.com', 'age' => 17, 'role' => 'root', 'extra' => 1],
             ['name' => 5, 'email' => 'ann@example.com', 'tags' => [1]],
+            ['name' => 'Ann', 'email' => 'ann@example.com', 'scores' => ['abc' => 1], 'ids' => [7 => 'x']],
+            ['name' => 'Ann', 'email' => 'ann@example.com', 'scores' => ['abcd' => 1]],
+            ['name' => 'Ann', 'email' => 'ann@example.com', 'scores' => [7 => 1]],
+            ['name' => 'Ann', 'email' => 'ann@example.com', 'scores' => ['a' => 'x']],
+            ['name' => 'Ann', 'email' => 'ann@example.com', 'ids' => ['a' => 1]],
         ] as $data) {
             self::assertSame($rule->validate($data), $import->rule->validate($data), (string) json_encode($data));
         }

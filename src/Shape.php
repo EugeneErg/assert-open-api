@@ -62,6 +62,9 @@ final class Shape
 
     public ?self $contains = null;
 
+    /** the keys of an object; its elements, when it has them, are then the values of the keys */
+    public ?self $propertyNames = null;
+
     /** @var list<self> */
     public array $anyOf = [];
 

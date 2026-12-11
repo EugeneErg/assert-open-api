@@ -297,14 +297,82 @@ final class SchemaImporterTest extends TestCase
             ],
             [[['a' => 1], []]],
             [
+                ['', 'propertyNames', 'a key of digits is an integer in PHP: the rules of strings skip it'],
                 ['', 'additionalProperties', 'Assert has no rule for it'],
                 ['', 'patternProperties', 'Assert has no rule for it'],
-                ['', 'propertyNames', 'Assert has no rule for it'],
                 ['', 'dependentRequired', 'Assert has no rule for it'],
                 ['', 'dependentSchemas', 'Assert has no rule for it'],
                 ['', 'unevaluatedProperties', 'Assert has no rule for it'],
             ],
         ];
+
+        yield 'keys and values of a map' => [
+            ['type' => 'object', 'additionalProperties' => ['type' => 'integer'], 'propertyNames' => ['type' => 'string', 'maxLength' => 2]],
+            [[['ab' => 1, 7 => 2], []], [['abc' => 'x'], ['abc: length of abc must be less than or equal to 2', 'abc: abc must be of type int, string given']]],
+            [['', 'propertyNames', 'a key of digits is an integer in PHP: the rules of strings skip it']],
+        ];
+
+        yield 'keys of strings only' => [
+            ['type' => 'object', 'propertyNames' => ['type' => 'string', 'not' => ['type' => 'string', 'pattern' => '^(?:0|-?[1-9][0-9]*)$'], 'maxLength' => 2]],
+            [[['ab' => 1], []], [[7 => 1, 'abc' => 1], ['7: [7] must be of type string, int given', 'abc: length of abc must be less than or equal to 2']]],
+        ];
+
+        yield 'keys of strings only, nothing else' => [
+            ['type' => 'object', 'propertyNames' => ['type' => 'string', 'not' => ['type' => 'string', 'pattern' => '^(?:0|-?[1-9][0-9]*)$']]],
+            [[['ab' => 1], []], [[7 => 1], ['7: [7] must be of type string, int given']]],
+        ];
+
+        yield 'keys of integers' => [
+            ['type' => 'object', 'propertyNames' => ['type' => 'string', 'pattern' => '^(?:0|-?[1-9][0-9]*)$']],
+            [[[7 => 1], []], [['a' => 1], ['a: a must be of type int, string given']]],
+        ];
+
+        yield 'keys of any string' => [['type' => 'object', 'propertyNames' => ['type' => 'string']], [[['a' => 1, 7 => 1], []]]];
+
+        yield 'keys of a list' => [
+            ['type' => 'object', 'propertyNames' => ['enum' => ['a', '7', '07']]],
+            [[['a' => 1, 7 => 1, '07' => 1], []], [['b' => 1], ['b: b must be one of ["a", 7, "07"]']]],
+        ];
+
+        yield 'keys of a composition' => [
+            ['type' => 'object', 'propertyNames' => ['anyOf' => [['type' => 'string']]]],
+            [[[1 => 1], []]],
+            [['', 'propertyNames', 'Assert checks a key by a schema of strings only']],
+        ];
+
+        foreach (['allOf' => [['maxLength' => 1]], 'oneOf' => [['maxLength' => 1]], 'if' => ['maxLength' => 1], 'not' => ['maxLength' => 1]] as $keyword => $value) {
+            yield "keys of a string with {$keyword}" => [
+                ['type' => 'object', 'propertyNames' => ['type' => 'string', $keyword => $value]],
+                [[['ab' => 1], []]],
+                [['', 'propertyNames', 'Assert checks a key by a schema of strings only']],
+            ];
+        }
+
+        yield 'keys of a not of something else' => [
+            ['type' => 'object', 'propertyNames' => ['type' => 'string', 'not' => ['type' => 'string', 'pattern' => '^a']]],
+            [[['a' => 1], []]],
+            [['', 'propertyNames', 'Assert checks a key by a schema of strings only']],
+        ];
+
+        yield 'keys under a key' => [
+            ['type' => 'object', 'properties' => ['m' => ['type' => 'object', 'propertyNames' => ['$ref' => '#/components/schemas/Name'], 'additionalProperties' => ['type' => 'string', 'format' => 'color']]]],
+            [[['m' => ['a' => 'x']], []], [['m' => [5 => 'x', 'b' => 1]], ['m.b: m.b must be of type string, int given']]],
+            [['m.*', 'format', 'Assert has no rule for the format color']],
+        ];
+
+        yield 'values beside properties' => [
+            ['type' => 'object', 'properties' => ['a' => []], 'additionalProperties' => ['type' => 'string']],
+            [[['b' => 1], []]],
+            [['', 'additionalProperties', 'Assert has no rule for it']],
+        ];
+
+        yield 'values beside patterns' => [
+            ['type' => 'object', 'patternProperties' => ['^a' => []], 'additionalProperties' => ['type' => 'string']],
+            [[['b' => 1], []]],
+            [['', 'additionalProperties', 'Assert has no rule for it'], ['', 'patternProperties', 'Assert has no rule for it']],
+        ];
+
+        yield 'values of anything' => [['type' => 'object', 'additionalProperties' => new stdClass()], [[['b' => 1], []]]];
 
         yield 'object keywords without a type' => [
             ['required' => ['a'], 'properties' => ['a' => new stdClass()]],

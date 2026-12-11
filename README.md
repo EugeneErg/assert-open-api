@@ -60,9 +60,12 @@ The schema, put into a document of eugene-erg/open-api, comes out as OpenAPI 3.0
 | `keys`, `key(...)`, `exists` | `properties`, `required`, `additionalProperties` |
 | `optional()`, `nullable()`, `Assert::optional()` | not required; nullable |
 | `each`, `some` | `items`, `contains` |
+| `eachKey` | `propertyNames`; with it `each` is `additionalProperties`: a map |
 | `any`, `not`, `when` | `anyOf`, `not`, `if` / `then` / `else` |
 
 A key is required when its rule fails on a missing key: `isString` makes it required, `type('string|null')` does not.
+
+A key of JSON is a string, and PHP makes a key of digits (`"7"`) an integer. So an integer key is `{"pattern": "^(?:0|-?[1-9][0-9]*)$"}`, and a string key leaves such keys out with `not`; a schema read back gives the same rule.
 
 ## What stays out
 
@@ -109,7 +112,9 @@ $import->unexpressed;              // what of the schema the rule could not say
 
 Data are checked as `json_decode($json, true)` gives them, or as objects. A key that is not required is checked only when present; with `additionalProperties: false` other keys are reported. A keyword without a declared type checks only values of its type, as JSON Schema says: `{"minLength": 2}` lets `5` through.
 
-Assert has no rule for some keywords: `prefixItems`, `patternProperties`, `additionalProperties` with a schema, `dependentRequired`, the formats `uri-template`, `iri`, `regex`, `int64` and the like... They are listed in `$import->unexpressed`, and the rule is then looser than the schema. `oneOf` is checked as `anyOf` and listed too. A schema that contains itself is checked down to the first repeat.
+`propertyNames` is `eachKey` and `additionalProperties` with a schema, of an object without `properties`, is `each`: a map. A key of digits is an integer in PHP: the rules of strings in `propertyNames` skip it, and that is listed too, unless the schema leaves such keys out.
+
+Assert has no rule for some keywords: `prefixItems`, `patternProperties`, `additionalProperties` with a schema beside `properties`, `dependentRequired`, the formats `uri-template`, `iri`, `regex`, `int64` and the like... They are listed in `$import->unexpressed`, and the rule is then looser than the schema. `oneOf` is checked as `anyOf` and listed too. A schema that contains itself is checked down to the first repeat.
 
 ## The rule as code
 

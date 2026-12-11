@@ -14,6 +14,7 @@ use EugeneErg\Assert\Rule;
 use EugeneErg\Assert\Rules\AllOf;
 use EugeneErg\Assert\Rules\AnyOf;
 use EugeneErg\Assert\Rules\Each;
+use EugeneErg\Assert\Rules\EachKey;
 use EugeneErg\Assert\Rules\Keys;
 use EugeneErg\Assert\Rules\Nested;
 use EugeneErg\Assert\Rules\Not;
@@ -90,6 +91,7 @@ final readonly class RulePrinter
             $rule instanceof Sequence => Code::call('new \\' . Sequence::class, ...array_map(self::rule(...), $rule->rules)),
             $rule instanceof Not => Code::call('Assert::not', self::rule($rule->rule)),
             $rule instanceof Each => Code::call($rule->some ? 'Assert::some' : 'Assert::each', self::expression($rule->subject), self::rule($rule->rule)),
+            $rule instanceof EachKey => Code::call('Assert::eachKey', self::expression($rule->subject), self::rule($rule->rule)),
             $rule instanceof Keys => Code::call('Assert::keys', self::expression($rule->subject), ...self::keys($rule)),
             $rule instanceof When => self::when($rule),
             // the rule a class of attributes is, wherever it stands

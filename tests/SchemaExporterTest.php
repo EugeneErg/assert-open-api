@@ -930,6 +930,80 @@ final class SchemaExporterTest extends TestCase
             [['', 'some', 'an element of a value outside the one checked']],
         ];
 
+        // keys
+
+        yield 'keys of strings, values of a map' => [
+            static fn(): Rule => Assert::key('roles')->rule(Assert::all(
+                Assert::eachKey(Assert::ref('roles'), Assert::that(Assert::value())->isString()->length()->lessThanOrEqual(5)),
+                Assert::each(Assert::ref('roles'), Assert::isInteger(Assert::value())),
+            )),
+            self::object(['roles' => [
+                'type' => 'object',
+                'additionalProperties' => ['type' => 'integer'],
+                'propertyNames' => ['type' => 'string', 'not' => ['type' => 'string', 'pattern' => '^(?:0|-?[1-9][0-9]*)$'], 'maxLength' => 5],
+            ]], ['roles']),
+        ];
+
+        yield 'keys of strings, a not already said' => [
+            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::all(Assert::isString(Assert::value()), Assert::not(Assert::equal(Assert::value(), 'x')))),
+            ['type' => 'object', 'propertyNames' => [
+                'type' => 'string',
+                'allOf' => [['not' => ['type' => 'string', 'pattern' => '^(?:0|-?[1-9][0-9]*)$']]],
+                'not' => ['type' => 'string', 'const' => 'x'],
+            ]],
+        ];
+
+        yield 'keys of integers' => [
+            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::isInteger(Assert::value())),
+            ['type' => 'object', 'propertyNames' => ['type' => 'string', 'pattern' => '^(?:0|-?[1-9][0-9]*)$']],
+        ];
+
+        yield 'keys of integers or strings' => [
+            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::type(Assert::value(), 'int|string')),
+            ['type' => 'object', 'propertyNames' => ['type' => 'string']],
+        ];
+
+        yield 'keys of a list' => [
+            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::in(Assert::value(), ['a', 1])),
+            ['type' => 'object', 'propertyNames' => ['type' => 'string', 'enum' => ['a', '1']]],
+        ];
+
+        yield 'keys of anything' => [
+            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::callback(Assert::value(), static fn(mixed $value): bool => true)),
+            ['type' => 'object', 'propertyNames' => ['type' => 'string']],
+            [['*', 'callback', 'no JSON Schema keyword says it']],
+        ];
+
+        yield 'keys of integers in bounds' => [
+            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::that(Assert::value())->isInteger()->greaterThan(0)),
+            [],
+            [['*', 'eachKey', 'a key of JSON is a string, and only an integer key is a pattern of it']],
+        ];
+
+        yield 'keys of integers, a maximum' => [
+            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::that(Assert::value())->isInteger()->lessThan(9)),
+            [],
+            [['*', 'eachKey', 'a key of JSON is a string, and only an integer key is a pattern of it']],
+        ];
+
+        yield 'keys of integers, a multiple' => [
+            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::that(Assert::value())->isInteger()->multipleOf(2)),
+            [],
+            [['*', 'eachKey', 'a key of JSON is a string, and only an integer key is a pattern of it']],
+        ];
+
+        yield 'keys of booleans' => [
+            static fn(): Rule => Assert::key('a')->rule(Assert::eachKey(Assert::ref('a'), Assert::isBool(Assert::value()))),
+            self::object(['a' => []], ['a']),
+            [['a.*', 'eachKey', 'a key of JSON is a string, and only an integer key is a pattern of it']],
+        ];
+
+        yield 'eachKey of a value outside' => [
+            static fn(): Rule => Assert::eachKey(Assert::parent(), Assert::isString(Assert::value())),
+            [],
+            [['', 'eachKey', 'a key of a value outside the one checked']],
+        ];
+
         yield 'a value outside the element' => [
             static fn(): Rule => Assert::key('items')->each(Assert::lessThan(Assert::ref('qty'), Assert::parent(2, 'limit'))),
             self::object(['items' => ['type' => 'array', 'items' => []]], ['items']),
