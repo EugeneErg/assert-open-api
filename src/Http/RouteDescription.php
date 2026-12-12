@@ -127,11 +127,11 @@ final readonly class RouteDescription
                         $member->getName(),
                     ));
                 }
-            } elseif ($location instanceof Path && !isset($variables[$location->name ?? (string) $key])) {
+            } elseif ($location instanceof Path && !isset($variables[$location->name ?? $key])) {
                 throw new InvalidArgumentException(\sprintf(
                     'The path "%s" has no variable "%s" for %s::$%s.',
                     $path,
-                    $location->name ?? (string) $key,
+                    $location->name ?? $key,
                     $request,
                     $member->getName(),
                 ));
@@ -148,7 +148,7 @@ final readonly class RouteDescription
         $seen = [];
 
         foreach ($responses as $response) {
-            $key = $response->status . ' ' . $response->class . ' ' . $response->mediaType;
+            $key = serialize([$response->status, $response->class, $response->mediaType]);
 
             if (isset($seen[$key])) {
                 throw new InvalidArgumentException(\sprintf(
