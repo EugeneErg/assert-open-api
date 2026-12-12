@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi;
 
+use EugeneErg\Assert\Attributes\KeyCase;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractConditionSchema;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractEnumSchema;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchema;
@@ -126,17 +127,19 @@ final class DtoPrinter
         $notes = [];
         $parameters = [];
 
+        $case = null;
+
         if ($schema instanceof ObjectSchema) {
+            $entries = [];
+
             foreach ($schema->properties->items as $key => $property) {
-                $key = (string) $key;
+                $entries[] = [(string) $key, self::property((string) $key, array_column($entries, 1)), $property];
+            }
 
-                if (preg_match('/^[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*$/', $key) !== 1) {
-                    $notes[] = "{$key}: a key that cannot be the name of a property";
+            $case = self::case($entries);
 
-                    continue;
-                }
-
-                $parameters[] = $this->parameter($name, $key, $property->schema, $property->required, $notes);
+            foreach ($entries as [$key, $property, $item]) {
+                $parameters[] = $this->parameter($name, $key, $property, $case === null && $property !== $key, $item->schema, $item->required, $notes);
             }
 
             foreach ([
@@ -177,23 +180,27 @@ final class DtoPrinter
             $params = "    /**\n{$params}     */\n";
         }
 
+        $keys = $case === null ? '' : "#[A\\Keys(A\\KeyCase::{$case->name})]\n";
+
         return $this->file(
-            $doc . "final readonly class {$name}\n{\n"
+            $doc . $keys . "final readonly class {$name}\n{\n"
             . ($parameters === [] ? '' : "{$params}    public function __construct(\n{$body},\n    ) {}\n")
             . "}\n",
-            str_contains($body, '#[A\\'),
+            $keys !== '' || str_contains($body, '#[A\\'),
         );
     }
 
     /**
      * @param list<string> $notes what the class cannot say, added to
+     * @param string       $name  the name of the property, of the key
+     * @param bool         $from  the key is written apart: #[From]
      *
      * @return array{code: string, default: ?string, name: string, param: ?string} the param: the type of an array
      *                                                                             for the comment
      */
-    private function parameter(string $class, string $key, AbstractSchema $schema, bool $required, array &$notes): array
+    private function parameter(string $class, string $key, string $name, bool $from, AbstractSchema $schema, bool $required, array &$notes): array
     {
-        $described = $this->describe($schema, $class . ucfirst($key), $key, $notes);
+        $described = $this->describe($schema, $class . ucfirst($name), $key, $notes);
         $default = null;
 
         if ($schema->default !== null) {
@@ -219,13 +226,13 @@ final class DtoPrinter
         $type = $described['type'] === 'mixed' ? 'mixed' : ($described['nullable'] ? '?' : '') . $described['type'];
         $code = self::doc($schema->description, [], '        ');
 
-        foreach ($described['attributes'] as $attribute) {
+        foreach ([...($from ? ['From(' . self::value($key) . ')'] : []), ...$described['attributes']] as $attribute) {
             $code .= "        #[A\\{$attribute}]\n";
         }
 
         $param = $described['element'] === null ? null : ($described['nullable'] ? 'null|' : '') . "array<{$described['element']}>";
 
-        return ['code' => $code . "        public {$type} \${$key}" . ($default === null ? '' : " = {$default}"), 'default' => $default, 'name' => $key, 'param' => $param];
+        return ['code' => $code . "        public {$type} \${$name}" . ($default === null ? '' : " = {$default}"), 'default' => $default, 'name' => $name, 'param' => $param];
     }
 
     /**
@@ -434,6 +441,52 @@ final class DtoPrinter
         $notes[] = "{$path}, format: no attribute for the format {$format}";
 
         return [];
+    }
+
+    /**
+     * The name of a property of a key: its words in camel case, "user_name" is userName, "x-ray" xRay, "2fa"
+     * value2fa; a name taken already gets a number.
+     *
+     * @param list<string> $taken
+     */
+    private static function property(string $key, array $taken): string
+    {
+        preg_match_all('/[\p{L}\p{N}]+/u', $key, $words);
+        $first = array_shift($words[0]) ?? '';
+        $name = lcfirst($first) . implode('', array_map(ucfirst(...), $words[0]));
+        // a word of letters and digits: no name only when it is none, or starts with a digit
+        $name = $name === '' || preg_match('/^\d/', $name) === 1 ? 'value' . $name : $name;
+        $unique = $name;
+
+        for ($number = 2; \in_array($unique, $taken, true); ++$number) {
+            $unique = $name . $number;
+        }
+
+        return $unique;
+    }
+
+    /**
+     * The case all the keys are written in, when one is and some key is not its name: #[Keys] then says it once.
+     *
+     * @param list<array{string, string, mixed}> $entries the keys and their names
+     */
+    private static function case(array $entries): ?KeyCase
+    {
+        foreach ([KeyCase::Snake, KeyCase::Kebab, KeyCase::Pascal] as $case) {
+            $all = $entries !== [];
+            $renamed = false;
+
+            foreach ($entries as [$key, $name]) {
+                $all = $all && $case->of($name) === $key;
+                $renamed = $renamed || $name !== $key;
+            }
+
+            if ($all && $renamed) {
+                return $case;
+            }
+        }
+
+        return null;
     }
 
     /**
