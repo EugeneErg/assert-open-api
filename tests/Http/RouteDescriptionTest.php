@@ -11,6 +11,7 @@ use EugeneErg\AssertOpenApi\Http\ResponseDescription;
 use EugeneErg\AssertOpenApi\Http\RouteDescription;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\OrderView;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\ShowOrder;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\UpdateOrder;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -148,7 +149,7 @@ final class RouteDescriptionTest extends TestCase
             null,
             [],
             '"GET" is not a method of an operation; the methods are get, put, post, delete, options, head, patch, '
-            . 'trace, in small letters.',
+            . 'trace, query, in small letters.',
         ];
 
         yield 'a method twice' => [
@@ -166,7 +167,7 @@ final class RouteDescriptionTest extends TestCase
             '',
             null,
             [],
-            'The name of route "/orders" is null or not empty.',
+            'Route "/orders" has a name or none, not an empty one.',
         ];
 
         yield 'a request class without #[FromRequest]' => [
@@ -178,6 +179,45 @@ final class RouteDescriptionTest extends TestCase
             'The request class ' . OrderView::class . ' has no #[FromRequest].',
         ];
 
+        // @phpstan-ignore generator.valueType, argument.type (a class there is not is what is checked)
+        yield 'a request class there is not' => [
+            '/orders',
+            ['post'],
+            null,
+            'App\NoSuchRequest',
+            [],
+            'There is no request class App\NoSuchRequest.',
+        ];
+
+        yield 'a field of the path named by its attribute' => [
+            '/users/{user_id}/shops/{shop}/orders/{id}',
+            ['put'],
+            null,
+            UpdateOrder::class,
+            [],
+            'The path "/users/{user_id}/shops/{shop}/orders/{id}" has no variable "order" for '
+            . UpdateOrder::class . '::$id.',
+        ];
+
+        yield 'a field of the path named by its key' => [
+            '/users/{user}/shops/{shop}/orders/{order}',
+            ['put'],
+            null,
+            UpdateOrder::class,
+            [],
+            'The path "/users/{user}/shops/{shop}/orders/{order}" has no variable "user_id" for '
+            . UpdateOrder::class . '::$user.',
+        ];
+
+        yield 'a field of the path named by its property' => [
+            '/users/{user_id}/orders/{order}',
+            ['put'],
+            null,
+            UpdateOrder::class,
+            [],
+            'The path "/users/{user_id}/orders/{order}" has no variable "shop" for ' . UpdateOrder::class . '::$shop.',
+        ];
+
         yield 'a requirement of a variable the path does not have' => [
             '/orders/{id}',
             ['get'],
@@ -185,6 +225,78 @@ final class RouteDescriptionTest extends TestCase
             null,
             ['id' => '\d+', 'slug' => '.+'],
             'The path "/orders/{id}" has no variable "slug" to require a pattern of.',
+        ];
+    }
+
+    /**
+     * Each field of the path has its variable, whatever names it; a field of the query is not in the path.
+     */
+    public function testTakesARequestWhoseFieldsThePathGives(): void
+    {
+        $route = new RouteDescription('/users/{user_id}/shops/{shop}/orders/{order}', ['put'], request: UpdateOrder::class);
+
+        self::assertSame(UpdateOrder::class, $route->request);
+    }
+
+    public function testRefusesABodyThatComesInNoMediaType(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            'The route "/users/{user_id}/shops/{shop}/orders/{order}" reads a body into ' . UpdateOrder::class
+            . '::$comment, and consumes no media type to read it from.',
+        );
+
+        new RouteDescription(
+            '/users/{user_id}/shops/{shop}/orders/{order}',
+            ['put'],
+            request: UpdateOrder::class,
+            consumes: [],
+        );
+    }
+
+    public function testConsumesNothingForARequestWithoutBody(): void
+    {
+        self::assertSame([], (new RouteDescription('/orders/{id}', ['get'], request: ShowOrder::class, consumes: []))->consumes);
+    }
+
+    /**
+     * Bodies of one status are one of them; the same body in another type or of another status is another response.
+     */
+    public function testTakesResponsesThatDifferInOneThing(): void
+    {
+        $responses = [
+            new ResponseDescription(200, OrderView::class, 'application/json'),
+            new ResponseDescription(200, ShowOrder::class, 'application/json'),
+            new ResponseDescription(200, OrderView::class, 'application/xml'),
+            new ResponseDescription(201, OrderView::class, 'application/json'),
+            new ResponseDescription(204),
+        ];
+
+        self::assertSame($responses, (new RouteDescription('/orders', ['post'], responses: $responses))->responses);
+    }
+
+    #[DataProvider('provideRefusesTheSameResponseTwiceCases')]
+    public function testRefusesTheSameResponseTwice(ResponseDescription $response, string $message): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        new RouteDescription('/orders', ['post'], responses: [$response, new ResponseDescription(202), $response]);
+    }
+
+    /**
+     * @return iterable<string, array{ResponseDescription, string}>
+     */
+    public static function provideRefusesTheSameResponseTwiceCases(): iterable
+    {
+        yield 'with a body' => [
+            new ResponseDescription(200, OrderView::class, 'application/json'),
+            'The route "/orders" declares the response 200 ' . OrderView::class . ' twice.',
+        ];
+
+        yield 'without a body' => [
+            new ResponseDescription(204),
+            'The route "/orders" declares the response 204 without a body twice.',
         ];
     }
 
@@ -234,6 +346,14 @@ final class RouteDescriptionTest extends TestCase
         yield 'below the statuses' => [99, null, null, '99 is not an HTTP status.'];
 
         yield 'above the statuses' => [600, null, null, '600 is not an HTTP status.'];
+
+        // @phpstan-ignore generator.valueType, argument.type (a class there is not is what is checked)
+        yield 'a class there is not' => [
+            200,
+            'App\NoSuchView',
+            'application/json',
+            'There is no class App\NoSuchView for the body of response 200.',
+        ];
 
         yield 'a body without its media type' => [
             200,

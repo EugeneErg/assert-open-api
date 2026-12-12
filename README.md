@@ -239,7 +239,10 @@ new RouteDescription(
 ```
 
 The bridge turns the descriptions into the operations of a document. A description checks what it is given and
-refuses a template of the router, a method it does not know, a request class without `#[FromRequest]`.
+refuses a template of the router, a method it does not know (`query` is of OpenAPI 3.2), a request class without
+`#[FromRequest]`, a field of the path the template has no variable for, a body with no media type to come in, and
+the same response twice. Responses of one status with bodies of different classes — a union of replies — are one
+response whose body is one of them (`oneOf`).
 
 ## Development
 

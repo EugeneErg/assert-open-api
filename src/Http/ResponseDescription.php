@@ -24,6 +24,10 @@ final readonly class ResponseDescription
             throw new InvalidArgumentException(\sprintf('%d is not an HTTP status.', $status));
         }
 
+        if ($class !== null && !class_exists($class)) {
+            throw new InvalidArgumentException(\sprintf('There is no class %s for the body of response %d.', $class, $status));
+        }
+
         if (($class === null) !== ($mediaType === null)) {
             throw new InvalidArgumentException(\sprintf(
                 'The response %d names both the class of its body and its media type, or neither.',

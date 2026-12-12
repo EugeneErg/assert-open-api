@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace EugeneErg\AssertOpenApi\Http;
 
 use EugeneErg\AssertHttp\Attributes\FromRequest;
+use EugeneErg\AssertHttp\Attributes\Location;
+use EugeneErg\AssertHttp\Attributes\Path;
+use EugeneErg\AssertHttp\Fields;
 use InvalidArgumentException;
+use ReflectionAttribute;
 use ReflectionClass;
 
 /**
@@ -18,7 +22,8 @@ use ReflectionClass;
  */
 final readonly class RouteDescription
 {
-    public const array METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+    /** The methods of an operation; query is of OpenAPI 3.2, and the document refuses it in an older version. */
+    public const array METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];
 
     /** @var non-empty-list<string> */
     public array $methods;
@@ -32,7 +37,9 @@ final readonly class RouteDescription
      * @param array<string, string>     $requirements a pattern for a variable of the template, by its name: it
      *                                                describes the variable the request class does not
      * @param list<ResponseDescription> $responses    from #[Responds]; 400, 401, 403 and 422 are added by the
-     *                                                bridge
+     *                                                bridge. Responses of one status with bodies of different
+     *                                                classes — a union of replies — are one response whose body
+     *                                                is one of them (oneOf); the same response twice is refused
      * @param null|Access               $access       null for a route open to anyone
      * @param list<string>              $tags
      */
@@ -64,15 +71,17 @@ final readonly class RouteDescription
         $this->methods = self::methods($methods);
 
         if ($name === '') {
-            throw new InvalidArgumentException(\sprintf('The name of route "%s" is null or not empty.', $path));
-        }
-
-        if ($request !== null && (new ReflectionClass($request))->getAttributes(FromRequest::class) === []) {
-            throw new InvalidArgumentException(\sprintf('The request class %s has no #[FromRequest].', $request));
+            throw new InvalidArgumentException(\sprintf('Route "%s" has a name or none, not an empty one.', $path));
         }
 
         preg_match_all('{\{([^{}/]+)\}}', $path, $matches);
         $variables = array_flip($matches[1]);
+
+        if ($request !== null) {
+            self::assertRequest($request, $path, $variables, $consumes);
+        }
+
+        self::assertResponses($responses, $path);
 
         foreach (array_keys($requirements) as $variable) {
             if (!isset($variables[$variable])) {
@@ -82,6 +91,75 @@ final readonly class RouteDescription
                     $variable,
                 ));
             }
+        }
+    }
+
+    /**
+     * The request is a class with #[FromRequest] that the route can give: each field of the path is a variable of
+     * the template, and a field of the body has a media type to come in.
+     *
+     * @param array<array-key, int> $variables
+     * @param list<string>          $consumes
+     */
+    private static function assertRequest(string $request, string $path, array $variables, array $consumes): void
+    {
+        if (!class_exists($request)) {
+            throw new InvalidArgumentException(\sprintf('There is no request class %s.', $request));
+        }
+
+        if ((new ReflectionClass($request))->getAttributes(FromRequest::class) === []) {
+            throw new InvalidArgumentException(\sprintf('The request class %s has no #[FromRequest].', $request));
+        }
+
+        foreach (Fields::of($request) as [$key, $member]) {
+            $location = null;
+
+            foreach ($member->getAttributes(Location::class, ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
+                $location = $attribute->newInstance();
+            }
+
+            if ($location === null) {
+                if ($consumes === []) {
+                    throw new InvalidArgumentException(\sprintf(
+                        'The route "%s" reads a body into %s::$%s, and consumes no media type to read it from.',
+                        $path,
+                        $request,
+                        $member->getName(),
+                    ));
+                }
+            } elseif ($location instanceof Path && !isset($variables[$location->name ?? (string) $key])) {
+                throw new InvalidArgumentException(\sprintf(
+                    'The path "%s" has no variable "%s" for %s::$%s.',
+                    $path,
+                    $location->name ?? (string) $key,
+                    $request,
+                    $member->getName(),
+                ));
+            }
+        }
+    }
+
+    /**
+     * @param list<ResponseDescription> $responses
+     */
+    private static function assertResponses(array $responses, string $path): void
+    {
+        /** @var array<string, ResponseDescription> $seen */
+        $seen = [];
+
+        foreach ($responses as $response) {
+            $key = $response->status . ' ' . $response->class . ' ' . $response->mediaType;
+
+            if (isset($seen[$key])) {
+                throw new InvalidArgumentException(\sprintf(
+                    'The route "%s" declares the response %d %s twice.',
+                    $path,
+                    $response->status,
+                    $response->class ?? 'without a body',
+                ));
+            }
+
+            $seen[$key] = $response;
         }
     }
 
