@@ -180,7 +180,7 @@ Schemas::user()->violations($request->toArray());
 
 ## Classes with attributes for a whole document
 
-`DtoPrinter` writes each object schema as a class and each enum of strings as an enum, with the attributes of eugene-erg/assert that check them; an object inside a property becomes a class of its own (`Order` + `address` is `OrderAddress`). What an attribute cannot say is listed in the comment of the class.
+`DtoPrinter` writes each object schema as a class and each enum of strings as an enum, with the attributes of eugene-erg/assert that check them; an object inside a property becomes a class of its own (`Order` + `address` is `OrderAddress`). Keys become camelCase properties: when all keys share one case the class gets `#[A\Keys(A\KeyCase::Snake)]` (or `Kebab`, `Pascal`), otherwise a property whose key differs gets `#[A\From('key')]`; a key with no letter first gets the prefix `value` (`2fa` is `$value2fa`). What an attribute cannot say is listed in the comment of the class.
 
 ```php
 use EugeneErg\AssertOpenApi\DtoPrinter;

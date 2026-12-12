@@ -10,6 +10,7 @@ use EugeneErg\AssertOpenApi\Tests\Generated\Category;
 use EugeneErg\AssertOpenApi\Tests\Generated\Order;
 use EugeneErg\OpenApi\Reader;
 use InvalidArgumentException;
+use JsonException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -62,6 +63,7 @@ final class DtoPrinterTest extends TestCase
             'address.city must exist',
             'address.zip must match "~^[0-9]{5}$~u"',
             'priority must be less than or equal to 5',
+            'x-ray must be of type string, int given',
             'kind must be one of ["a", "b"]',
             'score must be a multiple of 0.5',
         ], $this->messages($rule->violations([
@@ -75,6 +77,7 @@ final class DtoPrinterTest extends TestCase
             'priority' => 9,
             'kind' => 'c',
             'score' => 0.3,
+            'x-ray' => 5,
         ])));
     }
 
@@ -199,9 +202,7 @@ final class DtoPrinterTest extends TestCase
      */
     public static function provideNotCheckedCases(): iterable
     {
-        yield 'keys' => ['"properties":{"a-b":{},"1":{}},"additionalProperties":false,"minProperties":1,"maxProperties":2', [
-            'a-b: a key that cannot be the name of a property',
-            '1: a key that cannot be the name of a property',
+        yield 'keys' => ['"additionalProperties":false,"minProperties":1,"maxProperties":2', [
             'additionalProperties: no attribute says it',
             'minProperties: no attribute says it',
             'maxProperties: no attribute says it',
@@ -250,9 +251,48 @@ final class DtoPrinterTest extends TestCase
     public function testADescriptionAndNotes(): void
     {
         self::assertStringStartsWith(
-            "<?php\n\ndeclare(strict_types=1);\n\nnamespace App;\n\n/**\n * One.\n *\n * Two.\n *\n * Not checked:\n * - a-b: a key that cannot be the name of a property\n */\n",
-            $this->print('{"T":{"type":"object","title":"T.","description":"One.\n\nTwo.","properties":{"a-b":{},"v":{}}}}', 'App')['T'] ?? '',
+            "<?php\n\ndeclare(strict_types=1);\n\nnamespace App;\n\n/**\n * One.\n *\n * Two.\n *\n * Not checked:\n * - additionalProperties: no attribute says it\n */\n",
+            $this->print('{"T":{"type":"object","title":"T.","description":"One.\n\nTwo.","additionalProperties":false,"properties":{"v":{}}}}', 'App')['T'] ?? '',
         );
+    }
+
+    /**
+     * @throws JsonException
+     */
+    #[DataProvider('provideKeysCases')]
+    public function testKeys(string $properties, string $class): void
+    {
+        // every key required: no default in the way
+        $required = json_encode(array_map(strval(...), array_keys((array) json_decode('{' . $properties . '}', true))), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $code = $this->print(\sprintf('{"T":{"type":"object","required":%s,"properties":{%s}}}', $required, $properties))['T'] ?? '';
+
+        self::assertStringEndsWith("\n" . $class, $code);
+        self::assertSame(str_contains($class, '#[A'), str_contains($code, 'use EugeneErg\Assert\Attributes as A;'));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideKeysCases(): iterable
+    {
+        yield 'names as they are' => ['"id":{},"name":{}', "final readonly class T\n{\n    public function __construct(\n        public mixed \$id,\n        public mixed \$name,\n    ) {}\n}\n"];
+
+        yield 'all in snake case' => ['"id":{},"user_name":{},"line2_total":{}', "#[A\\Keys(A\\KeyCase::Snake)]\nfinal readonly class T\n{\n    public function __construct(\n        public mixed \$id,\n        public mixed \$userName,\n        public mixed \$line2Total,\n    ) {}\n}\n"];
+
+        yield 'all in kebab case' => ['"first-name":{}', "#[A\\Keys(A\\KeyCase::Kebab)]\nfinal readonly class T\n{\n    public function __construct(\n        public mixed \$firstName,\n    ) {}\n}\n"];
+
+        yield 'all in pascal case' => ['"UserName":{},"Id":{}', "#[A\\Keys(A\\KeyCase::Pascal)]\nfinal readonly class T\n{\n    public function __construct(\n        public mixed \$userName,\n        public mixed \$id,\n    ) {}\n}\n"];
+
+        yield 'cases mixed' => ['"user_name":{},"createdAt":{},"x-ray":{}', "final readonly class T\n{\n    public function __construct(\n        #[A\\From('user_name')]\n        public mixed \$userName,\n        public mixed \$createdAt,\n        #[A\\From('x-ray')]\n        public mixed \$xRay,\n    ) {}\n}\n"];
+
+        yield 'one name of two keys' => ['"user_name":{},"userName":{}', "final readonly class T\n{\n    public function __construct(\n        #[A\\From('user_name')]\n        public mixed \$userName,\n        #[A\\From('userName')]\n        public mixed \$userName2,\n    ) {}\n}\n"];
+
+        yield 'no letter first' => ['"2fa":{},"1":{},"--":{},"é_x":{}', "final readonly class T\n{\n    public function __construct(\n        #[A\\From('2fa')]\n        public mixed \$value2fa,\n        #[A\\From('1')]\n        public mixed \$value1,\n        #[A\\From('--')]\n        public mixed \$value,\n        #[A\\From('é_x')]\n        public mixed \$éX,\n    ) {}\n}\n"];
+    }
+
+    public function testAClassInsideNamedByTheProperty(): void
+    {
+        self::assertSame(['T', 'TUserInfo'], array_keys($this->print('{"T":{"type":"object","properties":{"user_info":{"type":"object"}}}}')));
     }
 
     public function testNames(): void

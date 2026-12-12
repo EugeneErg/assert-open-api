@@ -17,6 +17,7 @@ use EugeneErg\AssertOpenApi\SchemaExporter;
 use EugeneErg\AssertOpenApi\Scope;
 use EugeneErg\AssertOpenApi\Shape;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Category;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Customer;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Line;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Order;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Settings;
@@ -138,6 +139,18 @@ final class ClassesTest extends TestCase
 
         self::assertIsArray($schema);
         self::assertSame(['second', 'fourth'], $schema['required'] ?? null);
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testKeysOtherThanTheNames(): void
+    {
+        $schema = self::render((new SchemaExporter())->export(Assert::attributes(Customer::class)), Version::V303)['Customer'] ?? null;
+
+        self::assertIsArray($schema);
+        self::assertSame(['first_name', 'mail', 'order_count'], array_keys((array) ($schema['properties'] ?? [])));
+        self::assertSame(['first_name', 'mail'], $schema['required'] ?? null);
     }
 
     public function testAClassOutsideTheValue(): void

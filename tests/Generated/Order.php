@@ -8,10 +8,8 @@ use EugeneErg\Assert\Attributes as A;
 
 /**
  * An order of a customer.
- *
- * Not checked:
- * - x-ray: a key that cannot be the name of a property
  */
+#[A\Keys(A\KeyCase::Kebab)]
 final readonly class Order
 {
     /**
@@ -38,6 +36,7 @@ final readonly class Order
         #[A\GreaterThanOrEqual(1)]
         #[A\LessThanOrEqual(5)]
         public int $priority = 3,
+        public ?string $xRay = null,
         public ?OrderKind $kind = null,
         #[A\GreaterThan(0)]
         #[A\MultipleOf(0.5)]
