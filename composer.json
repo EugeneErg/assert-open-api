@@ -12,7 +12,8 @@
     ],
     "require": {
         "php": "^8.3",
-        "eugene-erg/assert": "^0.17",
+        "eugene-erg/assert": "^0.18.1 || ^0.19",
+        "eugene-erg/assert-http": "^0.4",
         "eugene-erg/open-api": "^2.0"
     },
     "require-dev": {
