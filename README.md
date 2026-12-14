@@ -216,6 +216,34 @@ Assert::attributes(Order::class)->violations($request->toArray());
 
 A key that may be missing is `null` when it is, unless the schema gives a default. `allOf` of one schema is that schema, and `anyOf` of a schema and `null` is that schema or `null`; other compositions are listed as not checked. A class written again overwrites the one before: keep what you add to it elsewhere.
 
+## Routes of a framework
+
+An adapter of a framework (eugene-erg/assert-symfony, eugene-erg/assert-laravel) describes each of its routes as
+a `Http\RouteDescription` — what the document needs of the route, and nothing of the router:
+
+```php
+use EugeneErg\AssertOpenApi\Http\{Access, ErrorFormat, Requirement, ResponseDescription, RouteDescription};
+
+new RouteDescription(
+    path: '/orders/{id}',            // a template of OpenAPI: no requirements, no optional segments
+    methods: ['put'],                // in small letters; a route of any method has no description
+    name: 'order_update',            // for the operationId; the routes made of one route share it
+    request: UpdateOrder::class,     // the class with #[FromRequest] the controller takes
+    consumes: ['application/json'],  // the media types the adapter reads a body in
+    requirements: ['id' => '\d+'],   // the pattern of a variable the request class does not describe
+    responses: [new ResponseDescription(200, OrderView::class, 'application/json'), new ResponseDescription(204)],
+    access: new Access([new Requirement('bearer', ['ROLE_ADMIN'])]),  // null for a route open to anyone
+    errors: ErrorFormat::Problem,    // or ErrorFormat::Laravel, the native body of its validation errors
+    tags: ['Orders'],
+);
+```
+
+The bridge turns the descriptions into the operations of a document. A description checks what it is given and
+refuses a template of the router, a method it does not know (`query` is of OpenAPI 3.2), a request class without
+`#[FromRequest]`, a field of the path the template has no variable for, a body with no media type to come in, and
+the same response twice. Responses of one status with bodies of different classes — a union of replies — are one
+response whose body is one of them (`oneOf`).
+
 ## Development
 
 ```bash
