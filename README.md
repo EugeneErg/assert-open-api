@@ -216,6 +216,31 @@ Assert::attributes(Order::class)->violations($request->toArray());
 
 A key that may be missing is `null` when it is, unless the schema gives a default. `allOf` of one schema is that schema, and `anyOf` of a schema and `null` is that schema or `null`; other compositions are listed as not checked. A class written again overwrites the one before: keep what you add to it elsewhere.
 
+## The classes of a whole document
+
+An export builds the schemas of one rule; a document needs the classes of all its operations, each built once, so
+that every use of a class is the same schema object and the document refers to it by `$ref`. `SchemaRegistry` builds
+them together, with the classes they hold:
+
+```php
+use EugeneErg\AssertOpenApi\SchemaRegistry;
+
+$registry = new SchemaRegistry([CreateOrder::class, OrderView::class]);
+
+$registry->schemaOf(OrderView::class);  // the same object every time
+new Components(schemas: new Schemas(...$registry->components));  // CreateOrder, OrderView, Line...
+```
+
+A schema is named by `#[SchemaName('LegacyOrder')]` on its class, else by the namer the registry is given, else by
+the short name of the class. Two classes of one name are an error that names both: a suffix would change as classes
+come and go, and break the clients generated from the document.
+
+```php
+$registry = new SchemaRegistry($classes, static fn (string $class): string => str_replace(
+    '\\', '.', substr($class, strlen('App\\Http\\Dto\\')),
+));  // App\Http\Dto\Shop\Order is Shop.Order
+```
+
 ## Routes of a framework
 
 An adapter of a framework (eugene-erg/assert-symfony, eugene-erg/assert-laravel) describes each of its routes as
