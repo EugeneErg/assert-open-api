@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace EugeneErg\AssertOpenApi\Tests;
 
 use EugeneErg\AssertOpenApi\Collector;
+use EugeneErg\AssertOpenApi\SchemaBuilder;
+use EugeneErg\AssertOpenApi\Scope;
+use EugeneErg\AssertOpenApi\Shape;
 use EugeneErg\AssertOpenApi\SchemaName;
 use EugeneErg\AssertOpenApi\SchemaRegistry;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Registry\Account;
@@ -26,6 +29,7 @@ use InvalidArgumentException;
 use JsonException;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -35,6 +39,11 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(SchemaRegistry::class)]
 #[CoversClass(SchemaName::class)]
+#[UsesClass(Collector::class)]
+#[UsesClass(SchemaBuilder::class)]
+#[UsesClass(Scope::class)]
+#[UsesClass(Shape::class)]
+#[UsesClass(Unexpressed::class)]
 final class SchemaRegistryTest extends TestCase
 {
     public function testBuildsEachClassOnce(): void
