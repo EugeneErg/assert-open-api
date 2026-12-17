@@ -269,6 +269,41 @@ refuses a template of the router, a method it does not know (`query` is of OpenA
 the same response twice. Responses of one status with bodies of different classes — a union of replies — are one
 response whose body is one of them (`oneOf`).
 
+### The document of the routes
+
+`Http\DocumentBuilder` makes the document of the descriptions:
+
+```php
+use EugeneErg\AssertOpenApi\Http\DocumentBuilder;
+use EugeneErg\OpenApi\Builder;
+use EugeneErg\OpenApi\Components\SecuritySchemes\BearerHttpSecurityScheme;
+
+$document = (new DocumentBuilder(
+    new Info('Shop', '1'),
+    ['bearer' => new BearerHttpSecurityScheme()],  // the schemes the routes require, by name
+    Version::V310,                                  // the default
+))->build($routes);
+
+(new Builder(...['openapi.json' => $document->openapi]))->save($directory);
+$document->unexpressed;  // the rules of the classes the schemas could not say
+```
+
+- **Parameters** are the fields of the request class with `#[Path]`, `#[Query]`, `#[Header]` or `#[Cookie]`, with
+  their names, styles and `explode` as the attributes say. The **body** is the other fields, in each media type the
+  route consumes; a field with `#[Body]` is the whole body. A request class all of whose fields are the body is a
+  schema of its own and the body refers to it; any other request class is no schema at all — its body is the
+  schema of its fields of the body alone, and `id` and `page` stay parameters.
+- **Responses** are the declared ones, a status with bodies of several classes being `oneOf` them. A route that
+  declares none has a `default` response that says so. Besides them, from `components.responses`: `400`
+  (`BadRequest`) for a route with a body, `422` (`ValidationFailed`, the `Problem` of assert-http with its
+  `errors`, or `LaravelValidationFailed` for `ErrorFormat::Laravel`) for a route with a request, `401`
+  (`Unauthorized`) for a route with access and `403` (`Forbidden`) where it can refuse. The bodies of 401 and 403
+  are written by the framework, so they have none here.
+- **Security** is the alternatives of the access. A role is written for a scheme of OAuth 2 or OpenID Connect as a
+  scope, for another scheme from OpenAPI 3.1 on; before 3.1 the 403 alone says it.
+- **The operationId** is the name of the route; when one name makes several operations, the method is added to
+  it, and a number when that is not enough (`twice.get.1`, `twice.get.2`).
+
 ## Development
 
 ```bash

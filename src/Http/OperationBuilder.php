@@ -1,0 +1,331 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EugeneErg\AssertOpenApi\Http;
+
+use EugeneErg\AssertHttp\Attributes\Body;
+use EugeneErg\AssertHttp\Attributes\Cookie;
+use EugeneErg\AssertHttp\Attributes\Header;
+use EugeneErg\AssertHttp\Attributes\Location;
+use EugeneErg\AssertHttp\Attributes\Path;
+use EugeneErg\AssertHttp\Attributes\Query;
+use EugeneErg\AssertHttp\Fields;
+use EugeneErg\AssertOpenApi\SchemaRegistry;
+use EugeneErg\OpenApi\Components\Parameters\Cookie\Cookies;
+use EugeneErg\OpenApi\Components\Parameters\Cookie\SchemaParameter as CookieParameter;
+use EugeneErg\OpenApi\Components\Parameters\Cookie\Style as CookieStyle;
+use EugeneErg\OpenApi\Components\Parameters\Header\Headers;
+use EugeneErg\OpenApi\Components\Parameters\Header\SchemaParameter as HeaderParameter;
+use EugeneErg\OpenApi\Components\Parameters\Parameters;
+use EugeneErg\OpenApi\Components\Parameters\Path\Paths;
+use EugeneErg\OpenApi\Components\Parameters\Path\SchemaParameter as PathParameter;
+use EugeneErg\OpenApi\Components\Parameters\Path\Style as PathStyle;
+use EugeneErg\OpenApi\Components\Parameters\Query\Queries;
+use EugeneErg\OpenApi\Components\Parameters\Query\SchemaParameter as QueryParameter;
+use EugeneErg\OpenApi\Components\Parameters\Query\Style as QueryStyle;
+use EugeneErg\OpenApi\Components\RequestBodies\Content;
+use EugeneErg\OpenApi\Components\RequestBodies\Contents;
+use EugeneErg\OpenApi\Components\RequestBodies\RequestBody;
+use EugeneErg\OpenApi\Components\Responses;
+use EugeneErg\OpenApi\Components\Responses\Response;
+use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchema;
+use EugeneErg\OpenApi\Components\Schemas\Object\Properties;
+use EugeneErg\OpenApi\Components\Schemas\Object\Property;
+use EugeneErg\OpenApi\Components\Schemas\Object\Schema as ObjectSchema;
+use EugeneErg\OpenApi\Components\Schemas\Untyped\Schema as UntypedSchema;
+use EugeneErg\OpenApi\Components\Schemas\Untyped\Schemas;
+use EugeneErg\OpenApi\Components\SecuritySchemes\AbstractSecurityScheme;
+use EugeneErg\OpenApi\Components\SecuritySchemes\ApiKeySecurity\Scheme as ApiKeyScheme;
+use EugeneErg\OpenApi\Components\SecuritySchemes\BasicHttpSecurityScheme;
+use EugeneErg\OpenApi\Components\SecuritySchemes\BearerHttpSecurityScheme;
+use EugeneErg\OpenApi\Components\SecuritySchemes\HttpSecurityScheme;
+use EugeneErg\OpenApi\Components\SecuritySchemes\MutualTlsSecurityScheme;
+use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Scheme as Oauth2Scheme;
+use EugeneErg\OpenApi\Components\SecuritySchemes\OpenIdConnectSecurityScheme;
+use EugeneErg\OpenApi\Paths\Operation;
+use EugeneErg\OpenApi\Securities;
+use EugeneErg\OpenApi\Securities\Role;
+use EugeneErg\OpenApi\Securities\ScopeName;
+use EugeneErg\OpenApi\Securities\SecuritySchemes;
+use EugeneErg\OpenApi\Tags;
+use EugeneErg\OpenApi\Tags\Tag;
+use EugeneErg\OpenApi\Version;
+use LogicException;
+use ReflectionAttribute;
+use ReflectionParameter;
+use ReflectionProperty;
+
+/**
+ * An operation of a route: the parameters and the body from the fields of its request class, the responses it
+ * declares and the ones it may give without declaring them, who may call it.
+ *
+ * The schemas come from the registry, so a class is one schema wherever it is used. A request class is a schema
+ * of its own only when all its fields are the body: then the body refers to it. Otherwise the body is the schema
+ * of its fields of the body alone, and the fields of the path, the query, the headers and the cookies are
+ * parameters — a request class is not written as a schema with `id` and `page` in it.
+ */
+final readonly class OperationBuilder
+{
+    /** Short words for the statuses routes declare most; another status is described by its number. */
+    private const array REASONS = [
+        200 => 'OK',
+        201 => 'Created',
+        202 => 'Accepted',
+        204 => 'No Content',
+        301 => 'Moved Permanently',
+        302 => 'Found',
+        304 => 'Not Modified',
+        400 => 'Bad Request',
+        401 => 'Unauthorized',
+        403 => 'Forbidden',
+        404 => 'Not Found',
+        409 => 'Conflict',
+        410 => 'Gone',
+        422 => 'Unprocessable Content',
+        429 => 'Too Many Requests',
+    ];
+
+    /**
+     * @param array<string, AbstractSecurityScheme> $schemes the security schemes by their names in components
+     */
+    public function __construct(
+        private SchemaRegistry $registry,
+        private ErrorResponses $errors,
+        private array $schemes,
+        private Version $version,
+    ) {}
+
+    public function build(RouteDescription $route, ?string $id): Operation
+    {
+        $parameters = null;
+        $body = null;
+
+        if ($route->request !== null) {
+            [$parameters, $body] = $this->request($route->request, $route->consumes);
+        }
+
+        return new Operation(
+            responses: $this->responses($route, $body !== null),
+            id: $id,
+            deprecated: $route->deprecated,
+            parameters: $parameters,
+            requestBody: $body,
+            tags: $route->tags === [] ? null : new Tags(...array_map(static fn(string $name): Tag => new Tag($name), $route->tags)),
+            security: $route->access === null ? null : $this->security($route->access),
+        );
+    }
+
+    /**
+     * Whether every field of a request class is a field of the body, so the class itself is the body.
+     *
+     * @param class-string $class
+     */
+    public static function isWholeBody(string $class): bool
+    {
+        foreach (Fields::of($class) as [, $member]) {
+            if (self::location($member) !== null || $member->getAttributes(Body::class) !== []) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param class-string $class
+     * @param list<string> $consumes
+     *
+     * @return array{?Parameters, ?RequestBody}
+     */
+    private function request(string $class, array $consumes): array
+    {
+        $schema = $this->registry->schemaOf($class);
+        $properties = $schema instanceof ObjectSchema ? $schema->properties->items : [];
+
+        $paths = [];
+        $queries = [];
+        $headers = [];
+        $cookies = [];
+        $body = [];
+        $whole = null;
+
+        foreach (Fields::of($class) as [$key, $member]) {
+            // a field the schema does not describe is any value
+            $property = $properties[(string) $key] ?? new Property(new UntypedSchema());
+            $location = self::location($member);
+
+            $name = $location === null ? (string) $key : $location->name ?? (string) $key;
+
+            if ($location instanceof Path) {
+                $paths[$name] = new PathParameter(
+                    schema: $property->schema,
+                    explode: $location->explode,
+                    style: PathStyle::from($location->style->value),
+                );
+            } elseif ($location instanceof Query) {
+                $queries[$name] = new QueryParameter(
+                    schema: $property->schema,
+                    explode: $location->explode,
+                    required: $property->required,
+                    style: QueryStyle::from($location->style->value),
+                );
+            } elseif ($location instanceof Header) {
+                $headers[$name] = new HeaderParameter(
+                    schema: $property->schema,
+                    explode: $location->explode,
+                    required: $property->required,
+                );
+            } elseif ($location instanceof Cookie) {
+                $cookies[$name] = new CookieParameter(
+                    schema: $property->schema,
+                    explode: $location->explode,
+                    required: $property->required,
+                    style: CookieStyle::from($location->style->value),
+                );
+            } elseif ($member->getAttributes(Body::class) !== []) {
+                $whole = $property;
+            } else {
+                $body[(string) $key] = $property;
+            }
+        }
+
+        return [
+            [...$paths, ...$queries, ...$headers, ...$cookies] === [] ? null : new Parameters(
+                headers: new Headers(...$headers),
+                cookies: new Cookies(...$cookies),
+                paths: new Paths(...$paths),
+                queries: new Queries(...$queries),
+            ),
+            $this->body($schema, \count($body) === \count(Fields::of($class)), $whole, $body, $consumes),
+        ];
+    }
+
+    /**
+     * @param bool                    $all      whether the fields are all the fields of the class
+     * @param array<string, Property> $fields
+     * @param list<string>            $consumes
+     */
+    private function body(AbstractSchema $schema, bool $all, ?Property $whole, array $fields, array $consumes): ?RequestBody
+    {
+        if ($whole !== null) {
+            $bodySchema = $whole->schema;
+            $required = $whole->required;
+        } elseif ($fields === []) {
+            return null;
+        } else {
+            // the class itself when all of it is the body, so the body refers to its component
+            $bodySchema = $all
+                ? $schema
+                : new ObjectSchema(properties: new Properties(...$fields));
+            $required = false;
+
+            foreach ($fields as $field) {
+                $required = $required || $field->required;
+            }
+        }
+
+        $contents = [];
+
+        foreach ($consumes as $mediaType) {
+            $contents[$mediaType] = new Content(schema: $bodySchema);
+        }
+
+        return new RequestBody(content: new Contents(...$contents), required: $required);
+    }
+
+    private static function location(ReflectionParameter|ReflectionProperty $member): ?Location
+    {
+        foreach ($member->getAttributes(Location::class, ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
+            return $attribute->newInstance();
+        }
+
+        return null;
+    }
+
+    private function responses(RouteDescription $route, bool $hasBody): Responses
+    {
+        /** @var array<int, array<string, list<class-string>>> $declared */
+        $declared = [];
+
+        foreach ($route->responses as $response) {
+            $declared[$response->status][$response->mediaType ?? ''] ??= [];
+
+            if ($response->class !== null) {
+                $declared[$response->status][$response->mediaType ?? ''][] = $response->class;
+            }
+        }
+
+        $responses = [];
+
+        foreach ($declared as $status => $types) {
+            $contents = [];
+
+            foreach ($types as $mediaType => $classes) {
+                if ($classes !== []) {
+                    $schemas = array_map($this->registry->schemaOf(...), $classes);
+                    $contents[$mediaType] = new Content(schema: \count($schemas) === 1
+                        ? $schemas[0]
+                        : new UntypedSchema(oneOf: new Schemas(...$schemas)));
+                }
+            }
+
+            $responses[$status] = new Response(
+                description: self::REASONS[$status] ?? 'Status ' . $status,
+                content: $contents === [] ? null : new Contents(...$contents),
+            );
+        }
+
+        // what the route may give without declaring it, unless it declares the status itself
+        $responses += array_filter([
+            400 => $hasBody ? $this->errors->badRequest : null,
+            401 => $route->access !== null ? $this->errors->unauthorized : null,
+            403 => $route->access?->canForbid() === true ? $this->errors->forbidden : null,
+            422 => $route->request !== null ? $this->errors->validationFailed($route->errors) : null,
+        ]);
+        ksort($responses);
+
+        $named = [];
+
+        foreach ($responses as $status => $response) {
+            $named['x' . $status] = $response;
+        }
+
+        return new Responses(null, ...($named === [] ? ['default' => new Response(
+            description: 'The responses of the route are not declared.',
+        )] : $named));
+    }
+
+    private function security(Access $access): Securities
+    {
+        $alternatives = [];
+
+        foreach ($access->requirements as $requirement) {
+            $scheme = $this->schemes[$requirement->scheme] ?? throw new LogicException(\sprintf(
+                'There is no security scheme "%s"; the schemes are %s.',
+                $requirement->scheme,
+                $this->schemes === [] ? 'none' : implode(', ', array_keys($this->schemes)),
+            ));
+            $items = [$scheme];
+
+            foreach ($requirement->roles as $role) {
+                if ($scheme instanceof Oauth2Scheme || $scheme instanceof OpenIdConnectSecurityScheme) {
+                    $items[] = new ScopeName($scheme, $role);
+                } elseif ($this->version->isV31() && (
+                    $scheme instanceof ApiKeyScheme
+                    || $scheme instanceof HttpSecurityScheme
+                    || $scheme instanceof BasicHttpSecurityScheme
+                    || $scheme instanceof BearerHttpSecurityScheme
+                    || $scheme instanceof MutualTlsSecurityScheme
+                )) {
+                    // a role of another scheme is a word of 3.1; before it the 403 alone says it
+                    $items[] = new Role($scheme, $role);
+                }
+            }
+
+            $alternatives[] = new SecuritySchemes(...$items);
+        }
+
+        return new Securities(...$alternatives);
+    }
+}
