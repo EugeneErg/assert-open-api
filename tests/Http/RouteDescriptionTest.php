@@ -316,6 +316,12 @@ final class RouteDescriptionTest extends TestCase
         self::assertNull($response->mediaType);
     }
 
+    public function testTellsWhetherAResponseHasABody(): void
+    {
+        self::assertTrue((new ResponseDescription(200, OrderView::class, 'application/json'))->hasBody());
+        self::assertFalse((new ResponseDescription(204))->hasBody());
+    }
+
     public function testTakesTheFirstAndTheLastStatus(): void
     {
         self::assertSame(100, (new ResponseDescription(100))->status);

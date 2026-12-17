@@ -1,0 +1,774 @@
+{
+    "openapi": "3.0.4",
+    "info": {
+        "title": "Shop",
+        "version": "1"
+    },
+    "paths": {
+        "/orders": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    }
+                },
+                "operationId": "orders.get",
+                "parameters": [
+                    {
+                        "schema": {
+                            "type": "string",
+                            "nullable": true
+                        },
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "schema": {
+                            "type": "string",
+                            "nullable": true
+                        },
+                        "name": "7",
+                        "in": "header"
+                    },
+                    {
+                        "schema": {
+                            "type": "string"
+                        },
+                        "explode": false,
+                        "name": "session",
+                        "in": "cookie"
+                    },
+                    {
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "new",
+                                    "paid"
+                                ]
+                            }
+                        },
+                        "style": "pipeDelimited",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "name": "page",
+                        "in": "query"
+                    }
+                ],
+                "tags": [
+                    "Orders"
+                ]
+            },
+            "post": {
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    }
+                },
+                "operationId": "orders.post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateOrder"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "tags": [
+                    "Orders"
+                ],
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ]
+            }
+        },
+        "/users/{user_id}/shops/{shop}/orders/{order}": {
+            "put": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/OrderView"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/ShowOrder"
+                                        }
+                                    ]
+                                }
+                            },
+                            "application/xml": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/LaravelBadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/LaravelValidationFailed"
+                    }
+                },
+                "operationId": "order_update.put",
+                "deprecated": true,
+                "parameters": [
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "name": "order",
+                        "in": "path"
+                    },
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "name": "user_id",
+                        "in": "path"
+                    },
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "name": "shop",
+                        "in": "path"
+                    },
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "name": "notify",
+                        "in": "query"
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "comment": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "comment"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ]
+            },
+            "patch": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/OrderView"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/ShowOrder"
+                                        }
+                                    ]
+                                }
+                            },
+                            "application/xml": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/LaravelBadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/LaravelValidationFailed"
+                    }
+                },
+                "operationId": "order_update.patch",
+                "deprecated": true,
+                "parameters": [
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "name": "order",
+                        "in": "path"
+                    },
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "name": "user_id",
+                        "in": "path"
+                    },
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "name": "shop",
+                        "in": "path"
+                    },
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "name": "notify",
+                        "in": "query"
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "comment": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "comment"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ]
+            }
+        },
+        "/notes/{id}": {
+            "put": {
+                "responses": {
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    }
+                },
+                "parameters": [
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "name": "id",
+                        "in": "path"
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "text/plain": {
+                            "schema": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "required": true
+                }
+            }
+        },
+        "/orders/{id}": {
+            "delete": {
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    }
+                },
+                "operationId": "order_delete",
+                "parameters": [
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "name": "id",
+                        "in": "path"
+                    }
+                ]
+            }
+        },
+        "/shops/{shop}": {
+            "patch": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    }
+                },
+                "operationId": "shop_rename",
+                "parameters": [
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "name": "shop",
+                        "in": "path"
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "title": {
+                                        "type": "string",
+                                        "nullable": true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/blog/{page}.{_format}": {
+            "get": {
+                "responses": {
+                    "default": {
+                        "description": "The responses of the route are not declared."
+                    }
+                },
+                "operationId": "blog",
+                "parameters": [
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^(?:\\d+)$"
+                        },
+                        "name": "page",
+                        "in": "path"
+                    },
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "name": "_format",
+                        "in": "path"
+                    }
+                ]
+            }
+        },
+        "/uploads": {
+            "post": {
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/LaravelBadRequest"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/LaravelValidationFailed"
+                    }
+                },
+                "operationId": "upload",
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Upload"
+                            }
+                        }
+                    },
+                    "required": true
+                }
+            }
+        },
+        "/health": {
+            "get": {
+                "responses": {
+                    "default": {
+                        "description": "The responses of the route are not declared."
+                    }
+                },
+                "operationId": "health"
+            }
+        },
+        "/ping": {
+            "get": {
+                "responses": {
+                    "default": {
+                        "description": "The responses of the route are not declared."
+                    }
+                },
+                "operationId": "ping.get"
+            },
+            "head": {
+                "responses": {
+                    "default": {
+                        "description": "The responses of the route are not declared."
+                    }
+                },
+                "operationId": "ping.head"
+            }
+        },
+        "/a": {
+            "get": {
+                "responses": {
+                    "default": {
+                        "description": "The responses of the route are not declared."
+                    }
+                },
+                "operationId": "twice.get.1"
+            }
+        },
+        "/b": {
+            "get": {
+                "responses": {
+                    "default": {
+                        "description": "The responses of the route are not declared."
+                    }
+                },
+                "operationId": "twice.get.2"
+            }
+        }
+    },
+    "tags": [
+        {
+            "name": "Orders"
+        }
+    ],
+    "components": {
+        "schemas": {
+            "Problem": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "integer",
+                        "minimum": 100,
+                        "maximum": 599
+                    },
+                    "type": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    },
+                    "instance": {
+                        "type": "string"
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                },
+                "required": [
+                    "title",
+                    "status"
+                ]
+            },
+            "Error": {
+                "type": "object",
+                "properties": {
+                    "in": {
+                        "type": "string",
+                        "enum": [
+                            "body",
+                            "query",
+                            "path",
+                            "header",
+                            "cookie"
+                        ]
+                    },
+                    "pointer": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "in",
+                    "pointer",
+                    "code",
+                    "detail"
+                ]
+            },
+            "OrderView": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id"
+                ]
+            },
+            "CreateOrder": {
+                "type": "object",
+                "properties": {
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Line"
+                        }
+                    },
+                    "comment": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "lines"
+                ]
+            },
+            "Line": {
+                "type": "object",
+                "properties": {
+                    "quantity": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "quantity"
+                ]
+            },
+            "ShowOrder": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id"
+                ]
+            },
+            "Upload": {
+                "type": "object",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "format": "binary"
+                    },
+                    "attachments": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "binary"
+                        }
+                    }
+                },
+                "required": [
+                    "file"
+                ]
+            },
+            "LaravelValidationErrors": {
+                "type": "object",
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    },
+                    "errors": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                "required": [
+                    "message",
+                    "errors"
+                ]
+            }
+        },
+        "responses": {
+            "BadRequest": {
+                "description": "The request cannot be read.",
+                "content": {
+                    "application/problem+json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/Problem"
+                        }
+                    }
+                }
+            },
+            "Unauthorized": {
+                "description": "The caller is not authenticated."
+            },
+            "Forbidden": {
+                "description": "The caller may not do this."
+            },
+            "ValidationFailed": {
+                "description": "The request breaks the rules of its fields.",
+                "content": {
+                    "application/problem+json": {
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/components/schemas/Problem"
+                                },
+                                {
+                                    "type": "object",
+                                    "required": [
+                                        "errors"
+                                    ]
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "LaravelValidationFailed": {
+                "description": "The request breaks the rules of its fields.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/LaravelValidationErrors"
+                        }
+                    }
+                }
+            },
+            "LaravelBadRequest": {
+                "description": "The request cannot be read.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "message": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "message"
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "securitySchemes": {
+            "bearer": {
+                "type": "http",
+                "scheme": "bearer"
+            }
+        }
+    }
+}

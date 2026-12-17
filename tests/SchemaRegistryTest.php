@@ -11,6 +11,8 @@ use EugeneErg\AssertOpenApi\Shape;
 use EugeneErg\AssertOpenApi\SchemaName;
 use EugeneErg\AssertOpenApi\SchemaRegistry;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Registry\Account;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Registry\Attachment;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Registry\Sparse;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Registry\Line;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Registry\Misnamed;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Registry\Node;
@@ -29,6 +31,7 @@ use InvalidArgumentException;
 use JsonException;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 
@@ -39,10 +42,10 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(SchemaRegistry::class)]
 #[CoversClass(SchemaName::class)]
-#[UsesClass(Collector::class)]
-#[UsesClass(SchemaBuilder::class)]
+#[CoversClass(Collector::class)]
+#[CoversClass(SchemaBuilder::class)]
 #[UsesClass(Scope::class)]
-#[UsesClass(Shape::class)]
+#[CoversClass(Shape::class)]
 #[UsesClass(Unexpressed::class)]
 final class SchemaRegistryTest extends TestCase
 {
@@ -70,6 +73,63 @@ final class SchemaRegistryTest extends TestCase
         self::assertSame(['iban'], array_map(static fn(Unexpressed $item): string => $item->rule, $unexpressed));
     }
 
+    /**
+     * A file is the bytes of a part of multipart/form-data: format binary before 3.1, a content media type from it.
+     *
+     * @throws JsonException
+     */
+    #[DataProvider('provideDescribesAFileAsBytesCases')]
+    public function testDescribesAFileAsBytes(Version $version, string $file, string $nullable): void
+    {
+        $registry = new SchemaRegistry([Attachment::class], version: $version);
+        $json = self::document($registry, $version);
+
+        self::assertStringContainsString('"Attachment":{"type":"object","properties":{"psr":' . $file, $json);
+        self::assertStringContainsString('"more":{"type":"array","items":' . $file . '}', $json);
+        self::assertStringContainsString('"preview":' . $nullable, $json);
+        self::assertSame([], $registry->unexpressed);
+    }
+
+    /**
+     * @return iterable<string, array{Version, string, string}>
+     */
+    public static function provideDescribesAFileAsBytesCases(): iterable
+    {
+        yield '3.1' => [
+            Version::V310,
+            '{"type":"string","contentMediaType":"application/octet-stream"}',
+            '{"type":["string","null"],"contentMediaType":"application/octet-stream"}',
+        ];
+
+        yield '3.0' => [
+            Version::V304,
+            '{"type":"string","format":"binary"}',
+            '{"type":"string","nullable":true,"format":"binary"}',
+        ];
+    }
+
+    /**
+     * #[OmitNulls] leaves a null field out: it is never null, and it may be absent.
+     *
+     * @throws JsonException
+     */
+    public function testDescribesAClassWithoutItsNulls(): void
+    {
+        self::assertStringContainsString(
+            '"Sparse":{"type":"object","properties":{"id":{"type":"string"},"note":{"type":"string"},"code":{"type":"string"},'
+            . '"line":{"$ref":"#/components/schemas/Line"}},"required":["id","code"]}',
+            self::document(new SchemaRegistry([Sparse::class]), Version::V310),
+        );
+    }
+
+    public function testKnowsTheClassesAFieldHolds(): void
+    {
+        self::assertSame(
+            [Line::class => Line::class, Node::class => Node::class],
+            (new SchemaRegistry([Order::class, Node::class]))->held,
+        );
+    }
+
     public function testKnowsTheClassesTheGivenOnesHold(): void
     {
         $registry = new SchemaRegistry([Order::class]);
@@ -95,6 +155,18 @@ final class SchemaRegistryTest extends TestCase
         self::assertStringContainsString('"first":{"$ref":"#/components/schemas/Line"}', $document);
         self::assertStringContainsString('"items":{"$ref":"#/components/schemas/Line"}', $document);
         self::assertStringContainsString('"Line":{"type":"object"', $document);
+    }
+
+    /**
+     * @throws JsonException
+     */
+    private static function document(SchemaRegistry $registry, Version $version): string
+    {
+        return json_encode((new Builder(...['openapi.json' => new Openapi(
+            info: new Info(title: 'Orders', version: '1'),
+            components: new Components(schemas: new Schemas(...$registry->components)),
+            version: $version,
+        )]))->prepareToSave(), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     }
 
     public function testNamesAClassByItsAttribute(): void

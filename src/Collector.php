@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi;
 
+use SplFileInfo;
 use EugeneErg\Assert\Chain;
 use EugeneErg\Assert\Expressions\Count;
 use EugeneErg\Assert\Expressions\Expression;
@@ -277,6 +278,14 @@ final class Collector
             return;
         }
 
+        if (self::isFile($nested->class)) {
+            // a file is no class of the data: it is the bytes of a part of multipart/form-data
+            // (it stands for an element of #[Each]: whether it is there is the rule of the list)
+            self::file(self::at($node, $nested->subject->path));
+
+            return;
+        }
+
         self::at($node, $nested->subject->path)->class = $nested->class;
         $this->require($node, $nested->subject->path, $scope);
 
@@ -436,12 +445,29 @@ final class Collector
         };
     }
 
+    /**
+     * A file the request carries: an SplFileInfo — a Symfony UploadedFile, a Laravel one — or a PSR-7 one.
+     */
+    private static function isFile(string $class): bool
+    {
+        return is_a($class, SplFileInfo::class, true) || is_a($class, 'Psr\Http\Message\UploadedFileInterface', true);
+    }
+
+    private static function file(Shape $target): void
+    {
+        $target->restrictTypes(['string']);
+        $target->file = true;
+    }
+
     private function type(string $type, Shape $target, string $label): bool
     {
         $types = [];
 
         foreach (explode('|', $type) as $name) {
-            $mapped = self::TYPES[$name] ?? null;
+            // a file is a string of bytes
+            $file = self::isFile($name);
+            $target->file = $target->file || $file;
+            $mapped = $file ? ['string'] : self::TYPES[$name] ?? null;
 
             if ($mapped === null) {
                 return $this->skip($label, 'type', 'a class, which JSON has no type for');

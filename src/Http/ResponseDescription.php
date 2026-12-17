@@ -35,4 +35,15 @@ final readonly class ResponseDescription
             ));
         }
     }
+
+    /**
+     * Whether the response has a body: a class and its media type.
+     *
+     * @phpstan-assert-if-true !null $this->class
+     * @phpstan-assert-if-true !null $this->mediaType
+     */
+    public function hasBody(): bool
+    {
+        return $this->class !== null;
+    }
 }

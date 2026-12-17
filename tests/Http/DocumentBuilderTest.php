@@ -1,0 +1,447 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EugeneErg\AssertOpenApi\Tests\Http;
+
+use EugeneErg\AssertOpenApi\Collector;
+use EugeneErg\AssertOpenApi\Http\Access;
+use EugeneErg\AssertOpenApi\Http\Document;
+use EugeneErg\AssertOpenApi\Http\DocumentBuilder;
+use EugeneErg\AssertOpenApi\Http\ErrorFormat;
+use EugeneErg\AssertOpenApi\Http\ErrorResponses;
+use EugeneErg\AssertOpenApi\Http\OperationBuilder;
+use EugeneErg\AssertOpenApi\Http\Requirement;
+use EugeneErg\AssertOpenApi\Http\ResponseDescription;
+use EugeneErg\AssertOpenApi\Http\RouteDescription;
+use EugeneErg\AssertOpenApi\SchemaBuilder;
+use EugeneErg\AssertOpenApi\SchemaName;
+use EugeneErg\AssertOpenApi\SchemaRegistry;
+use EugeneErg\AssertOpenApi\Scope;
+use EugeneErg\AssertOpenApi\Shape;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\CreateOrder;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\OrderView;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\RenameShop;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\ReplaceNote;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\SearchOrders;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\ShowOrder;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\UpdateOrder;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\Upload;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\CookieStyled;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\Filter;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\Report;
+use EugeneErg\OpenApi\Exceptions\InvalidArgumentOpenapiException;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Registry\Account;
+use EugeneErg\AssertOpenApi\Unexpressed;
+use EugeneErg\OpenApi\Builder;
+use EugeneErg\OpenApi\Components\SecuritySchemes\AbstractSecurityScheme;
+use EugeneErg\OpenApi\Components\SecuritySchemes\ApiKeySecurity\In;
+use EugeneErg\OpenApi\Components\SecuritySchemes\ApiKeySecurity\Scheme as ApiKeyScheme;
+use EugeneErg\OpenApi\Components\SecuritySchemes\BasicHttpSecurityScheme;
+use EugeneErg\OpenApi\Components\SecuritySchemes\BearerHttpSecurityScheme;
+use EugeneErg\OpenApi\Components\SecuritySchemes\HttpSecurityScheme;
+use EugeneErg\OpenApi\Components\SecuritySchemes\MutualTlsSecurityScheme;
+use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows;
+use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\ClientCredentialsFlow;
+use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\Scope as Oauth2Scope;
+use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\Scopes;
+use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Scheme as Oauth2Scheme;
+use EugeneErg\OpenApi\Components\SecuritySchemes\OpenIdConnectSecurityScheme;
+use EugeneErg\OpenApi\Info;
+use EugeneErg\OpenApi\Version;
+use JsonException;
+use LogicException;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\UsesClass;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The document of the routes an adapter describes, written whole and compared with the document it is meant to be:
+ * the parameters by their places, the body of the fields of the body, the responses declared and the ones given
+ * without declaring, who may call, the names of the operations.
+ *
+ * @internal
+ */
+#[CoversClass(DocumentBuilder::class)]
+#[CoversClass(Document::class)]
+#[CoversClass(OperationBuilder::class)]
+#[CoversClass(ErrorResponses::class)]
+#[UsesClass(RouteDescription::class)]
+#[UsesClass(ResponseDescription::class)]
+#[UsesClass(Access::class)]
+#[UsesClass(Requirement::class)]
+#[UsesClass(SchemaRegistry::class)]
+#[UsesClass(SchemaName::class)]
+#[UsesClass(Collector::class)]
+#[UsesClass(SchemaBuilder::class)]
+#[UsesClass(Scope::class)]
+#[UsesClass(Shape::class)]
+#[UsesClass(Unexpressed::class)]
+final class DocumentBuilderTest extends TestCase
+{
+    /**
+     * @throws JsonException
+     */
+    #[DataProvider('provideWritesTheDocumentOfTheRoutesCases')]
+    public function testWritesTheDocumentOfTheRoutes(Version $version, string $file): void
+    {
+        $document = (new DocumentBuilder(
+            new Info('Shop', '1'),
+            ['bearer' => new BearerHttpSecurityScheme()],
+            $version,
+        ))->build(self::routes());
+
+        self::assertJsonStringEqualsJsonFile(
+            __DIR__ . '/../Fixtures/Http/' . $file,
+            (new Builder(...['openapi.json' => $document->openapi]))->encode()['openapi.json'] ?? '',
+        );
+        self::assertSame([], $document->unexpressed);
+    }
+
+    /**
+     * @return iterable<string, array{Version, string}>
+     */
+    public static function provideWritesTheDocumentOfTheRoutesCases(): iterable
+    {
+        yield '3.1' => [Version::V310, 'document-3.1.json'];
+
+        // roles of a bearer are not written before 3.1: the 403 alone says them
+        yield '3.0' => [Version::V304, 'document-3.0.json'];
+    }
+
+    /**
+     * A request class of the path, the query and the body: its body is the fields of the body alone, and the class
+     * is no schema of its own — or it would say that id and notify come in the body.
+     *
+     * @throws JsonException
+     */
+    public function testWritesTheBodyOfTheFieldsOfTheBodyAlone(): void
+    {
+        $json = self::json((new DocumentBuilder(new Info('Shop', '1')))->build([new RouteDescription(
+            '/users/{user_id}/shops/{shop}/orders/{order}',
+            ['put'],
+            request: UpdateOrder::class,
+        )]));
+
+        self::assertStringContainsString(
+            '"requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"comment":'
+            . '{"type":"string"}},"required":["comment"]}}},"required":true}',
+            $json,
+        );
+        self::assertStringNotContainsString('UpdateOrder', $json);
+    }
+
+    /**
+     * The Problem of assert-http is a class like any other; the fields it leaves out when empty are not required.
+     *
+     * @throws JsonException
+     */
+    public function testDescribesTheProblemByItsClass(): void
+    {
+        $json = self::json((new DocumentBuilder(new Info('Shop', '1')))->build([
+            new RouteDescription('/orders', ['post'], request: CreateOrder::class),
+        ]));
+
+        self::assertStringContainsString('"required":["title","status"]},"Error":{"type":"object"', $json);
+        self::assertStringContainsString(
+            '"ValidationFailed":{"description":"The request breaks the rules of its fields.","content":'
+            . '{"application/problem+json":{"schema":{"allOf":[{"$ref":"#/components/schemas/Problem"},'
+            . '{"type":"object","required":["errors"]}]}}}}',
+            $json,
+        );
+        // only the responses the operations give
+        self::assertStringContainsString('"responses":{"BadRequest":', $json);
+        self::assertStringNotContainsString('Unauthorized', $json);
+    }
+
+    /**
+     * A route named by digits is still an operationId, a string.
+     *
+     * @throws JsonException
+     */
+    public function testNamesAnOperationByDigits(): void
+    {
+        self::assertStringContainsString(
+            '"operationId":"42"',
+            self::json((new DocumentBuilder(new Info('Shop', '1')))->build([new RouteDescription('/answer', ['get'], '42')])),
+        );
+    }
+
+    public function testDefaultsToOpenApi31(): void
+    {
+        self::assertSame(
+            Version::V310,
+            (new DocumentBuilder(new Info('Shop', '1')))->build([])->openapi->version,
+        );
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testNamesTheSchemasByTheNamer(): void
+    {
+        $document = (new DocumentBuilder(
+            new Info('Shop', '1'),
+            namer: static fn(string $class): string => 'Shop.' . Collector::name($class),
+        ))->build([new RouteDescription('/orders', ['post'], request: CreateOrder::class)]);
+
+        $json = self::json($document);
+
+        self::assertStringContainsString('"$ref":"#/components/schemas/Shop.CreateOrder"', $json);
+        self::assertStringContainsString('"$ref":"#/components/schemas/Shop.Problem"', $json);
+    }
+
+    public function testListsWhatTheSchemasCouldNotSay(): void
+    {
+        $document = (new DocumentBuilder(new Info('Shop', '1')))->build([
+            new RouteDescription('/accounts', ['get'], responses: [new ResponseDescription(200, Account::class, 'application/json')]),
+        ]);
+
+        self::assertSame(['iban'], array_map(static fn(Unexpressed $item): string => $item->rule, $document->unexpressed));
+    }
+
+    /**
+     * @throws JsonException
+     */
+    #[DataProvider('provideWritesTheRolesOfEachSchemeCases')]
+    public function testWritesTheRolesOfEachScheme(AbstractSecurityScheme $scheme, Version $version, string $security): void
+    {
+        $document = (new DocumentBuilder(new Info('Shop', '1'), ['it' => $scheme], $version))->build([
+            new RouteDescription('/orders', ['get'], access: new Access([new Requirement('it', ['orders:read'])])),
+        ]);
+
+        self::assertStringContainsString('"security":' . $security, self::json($document));
+    }
+
+    /**
+     * @return iterable<string, array{AbstractSecurityScheme, Version, string}>
+     */
+    public static function provideWritesTheRolesOfEachSchemeCases(): iterable
+    {
+        $oauth2 = new Oauth2Scheme(Flows::createClientCredentials(
+            new ClientCredentialsFlow('https://example.com/token', new Scopes(...['orders:read' => new Oauth2Scope('Read orders')])),
+            null,
+        ));
+        $roles = '[{"it":["orders:read"]}]';
+        $none = '[{"it":[]}]';
+
+        yield 'api key' => [new ApiKeyScheme('X-Key', In::Header), Version::V310, $roles];
+
+        yield 'http' => [new HttpSecurityScheme('digest'), Version::V310, $roles];
+
+        yield 'basic' => [new BasicHttpSecurityScheme(), Version::V310, $roles];
+
+        yield 'bearer' => [new BearerHttpSecurityScheme(), Version::V310, $roles];
+
+        yield 'mutual tls' => [new MutualTlsSecurityScheme(), Version::V310, $roles];
+
+        yield 'a role before 3.1' => [new BearerHttpSecurityScheme(), Version::V304, $none];
+
+        // scopes are a word of every version
+        yield 'oauth2 before 3.1' => [$oauth2, Version::V304, $roles];
+
+        yield 'openid connect before 3.1' => [
+            new OpenIdConnectSecurityScheme('https://example.com/.well-known/openid-configuration'),
+            Version::V304,
+            $roles,
+        ];
+    }
+
+    public function testRefusesASchemeItIsNotGiven(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('There is no security scheme "session"; the schemes are bearer, key.');
+
+        (new DocumentBuilder(new Info('Shop', '1'), [
+            'bearer' => new BearerHttpSecurityScheme(),
+            'key' => new ApiKeyScheme('X-Key', In::Header),
+        ]))->build([new RouteDescription('/orders', ['get'], access: new Access([new Requirement('session')]))]);
+    }
+
+    public function testRefusesARoleOfASchemeItDoesNotKnow(): void
+    {
+        $scheme = new readonly class ('custom') extends AbstractSecurityScheme {};
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage($scheme::class . ' is no security scheme of OpenAPI.');
+
+        (new DocumentBuilder(new Info('Shop', '1'), ['custom' => $scheme]))->build([
+            new RouteDescription('/orders', ['get'], access: new Access([new Requirement('custom', ['admin'])])),
+        ]);
+    }
+
+    /**
+     * The style of a cookie of 3.2 has no word before it: the document is refused, not written wrong.
+     */
+    public function testRefusesTheCookieStyleBefore32(): void
+    {
+        $document = (new DocumentBuilder(new Info('Shop', '1')))->build([
+            new RouteDescription('/theme', ['get'], request: CookieStyled::class, consumes: []),
+        ]);
+
+        $this->expectException(InvalidArgumentOpenapiException::class);
+        $this->expectExceptionMessage('The cookie style is only available since OpenAPI 3.2, got 3.1.0.');
+
+        (new Builder(...['openapi.json' => $document->openapi]))->prepareToSave();
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testWritesTheCookieStyleOf32(): void
+    {
+        $json = self::json((new DocumentBuilder(new Info('Shop', '1'), version: Version::V320))->build([
+            new RouteDescription('/theme', ['get'], request: CookieStyled::class, consumes: []),
+        ]));
+
+        self::assertStringContainsString('"explode":false,"style":"cookie","name":"theme","in":"cookie"', $json);
+    }
+
+    public function testRefusesARequestClassAnotherClassHolds(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage(
+            'The request class ' . Filter::class . ' is also a field of another class, where it would be a schema '
+            . 'with the fields of the path and the query in it: give that field a class of its own.',
+        );
+
+        (new DocumentBuilder(new Info('Shop', '1')))->build([new RouteDescription(
+            '/reports',
+            ['get'],
+            request: Filter::class,
+            consumes: [],
+            responses: [new ResponseDescription(200, Report::class, 'application/json')],
+        )]);
+    }
+
+    public function testRefusesASchemeWhenThereAreNone(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('There is no security scheme "session"; the schemes are none.');
+
+        (new DocumentBuilder(new Info('Shop', '1')))->build([
+            new RouteDescription('/orders', ['get'], access: new Access([new Requirement('session')])),
+        ]);
+    }
+
+    public function testRefusesTwoRoutesOfOneOperation(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Two routes are GET /orders.');
+
+        (new DocumentBuilder(new Info('Shop', '1')))->build([
+            new RouteDescription('/orders', ['post', 'get']),
+            new RouteDescription('/orders', ['get']),
+        ]);
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testDescribesAStatusByItsReason(): void
+    {
+        $statuses = [200 => 'OK', 201 => 'Created', 202 => 'Accepted', 204 => 'No Content', 301 => 'Moved Permanently',
+            302 => 'Found', 304 => 'Not Modified', 400 => 'Bad Request', 401 => 'Unauthorized', 403 => 'Forbidden',
+            404 => 'Not Found', 409 => 'Conflict', 410 => 'Gone', 422 => 'Unprocessable Content',
+            429 => 'Too Many Requests', 418 => 'Status 418'];
+        $json = self::json((new DocumentBuilder(new Info('Shop', '1')))->build([new RouteDescription(
+            '/teapot',
+            ['get'],
+            responses: array_map(static fn(int $status): ResponseDescription => new ResponseDescription($status), array_keys($statuses)),
+        )]));
+
+        foreach ($statuses as $status => $reason) {
+            self::assertStringContainsString(\sprintf('"%d":{"description":"%s"}', $status, $reason), $json);
+        }
+
+        // in the order of the statuses, not of the declarations
+        self::assertStringContainsString('"410":{"description":"Gone"},"418":{"description":"Status 418"}', $json);
+    }
+
+    /**
+     * @return list<RouteDescription>
+     */
+    private static function routes(): array
+    {
+        $json = 'application/json';
+
+        return [
+            new RouteDescription(
+                '/orders',
+                ['get'],
+                'orders',
+                SearchOrders::class,
+                consumes: [],
+                responses: [new ResponseDescription(200, OrderView::class, $json)],
+                tags: ['Orders'],
+            ),
+            new RouteDescription(
+                '/orders',
+                ['post'],
+                'orders',
+                CreateOrder::class,
+                responses: [new ResponseDescription(201, OrderView::class, $json)],
+                access: new Access([new Requirement('bearer', ['ROLE_ADMIN'])]),
+                tags: ['Orders'],
+            ),
+            new RouteDescription(
+                '/users/{user_id}/shops/{shop}/orders/{order}',
+                ['put', 'patch'],
+                'order_update',
+                UpdateOrder::class,
+                responses: [
+                    new ResponseDescription(200, OrderView::class, $json),
+                    new ResponseDescription(200, ShowOrder::class, $json),
+                    new ResponseDescription(200, OrderView::class, 'application/xml'),
+                    new ResponseDescription(204),
+                ],
+                access: new Access([new Requirement('bearer')], mayDeny: true),
+                errors: ErrorFormat::Laravel,
+                deprecated: true,
+            ),
+            new RouteDescription('/notes/{id}', ['put'], null, ReplaceNote::class, consumes: ['text/plain']),
+            new RouteDescription(
+                '/orders/{id}',
+                ['delete'],
+                'order_delete',
+                ShowOrder::class,
+                consumes: [],
+                responses: [new ResponseDescription(404), new ResponseDescription(204)],
+            ),
+            new RouteDescription(
+                '/shops/{shop}',
+                ['patch'],
+                'shop_rename',
+                RenameShop::class,
+                responses: [new ResponseDescription(200, OrderView::class, $json), new ResponseDescription(200)],
+            ),
+            // variables no request class describes: strings, of the pattern the route requires
+            new RouteDescription('/blog/{page}.{_format}', ['get'], 'blog', requirements: ['page' => '\d+']),
+            new RouteDescription(
+                '/uploads',
+                ['post'],
+                'upload',
+                Upload::class,
+                consumes: ['multipart/form-data'],
+                responses: [new ResponseDescription(204)],
+                errors: ErrorFormat::Laravel,
+            ),
+            new RouteDescription('/health', ['get'], 'health'),
+            new RouteDescription('/ping', ['get', 'head'], 'ping'),
+            new RouteDescription('/a', ['get'], 'twice'),
+            new RouteDescription('/b', ['get'], 'twice'),
+        ];
+    }
+
+    /**
+     * @throws JsonException
+     */
+    private static function json(Document $document): string
+    {
+        return json_encode(
+            (new Builder(...['openapi.json' => $document->openapi]))->prepareToSave(),
+            JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+        );
+    }
+}

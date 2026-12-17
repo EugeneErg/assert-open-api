@@ -30,6 +30,9 @@ final class Shape
     /** @var null|class-string the class whose attributes describe the value: its schema stands here */
     public ?string $class = null;
 
+    /** a file: a string of bytes, as multipart/form-data sends it */
+    public bool $file = false;
+
     public float|int|null $multipleOf = null;
 
     public bool $uniqueItems = false;
