@@ -21,6 +21,7 @@ use EugeneErg\AssertOpenApi\Scope;
 use EugeneErg\AssertOpenApi\Shape;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\CreateOrder;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\OrderView;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\RenameShop;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\ReplaceNote;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\SearchOrders;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\ShowOrder;
@@ -144,6 +145,9 @@ final class DocumentBuilderTest extends TestCase
             . '{"type":"object","required":["errors"]}]}}}}',
             $json,
         );
+        // only the responses the operations give
+        self::assertStringContainsString('"responses":{"BadRequest":', $json);
+        self::assertStringNotContainsString('Unauthorized', $json);
     }
 
     public function testDefaultsToOpenApi31(): void
@@ -237,6 +241,18 @@ final class DocumentBuilderTest extends TestCase
         ]))->build([new RouteDescription('/orders', ['get'], access: new Access([new Requirement('session')]))]);
     }
 
+    public function testRefusesARoleOfASchemeItDoesNotKnow(): void
+    {
+        $scheme = new readonly class ('custom') extends AbstractSecurityScheme {};
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage($scheme::class . ' is no security scheme of OpenAPI.');
+
+        (new DocumentBuilder(new Info('Shop', '1'), ['custom' => $scheme]))->build([
+            new RouteDescription('/orders', ['get'], access: new Access([new Requirement('custom', ['admin'])])),
+        ]);
+    }
+
     public function testRefusesASchemeWhenThereAreNone(): void
     {
         $this->expectException(LogicException::class);
@@ -276,6 +292,9 @@ final class DocumentBuilderTest extends TestCase
         foreach ($statuses as $status => $reason) {
             self::assertStringContainsString(\sprintf('"%d":{"description":"%s"}', $status, $reason), $json);
         }
+
+        // in the order of the statuses, not of the declarations
+        self::assertStringContainsString('"410":{"description":"Gone"},"418":{"description":"Status 418"}', $json);
     }
 
     /**
@@ -327,6 +346,13 @@ final class DocumentBuilderTest extends TestCase
                 ShowOrder::class,
                 consumes: [],
                 responses: [new ResponseDescription(404), new ResponseDescription(204)],
+            ),
+            new RouteDescription(
+                '/shops/{shop}',
+                ['patch'],
+                'shop_rename',
+                RenameShop::class,
+                responses: [new ResponseDescription(200, OrderView::class, $json), new ResponseDescription(200)],
             ),
             new RouteDescription('/health', ['get'], 'health'),
             new RouteDescription('/ping', ['get', 'head'], 'ping'),

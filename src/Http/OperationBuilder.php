@@ -152,10 +152,10 @@ final readonly class OperationBuilder
 
         foreach (Fields::of($class) as [$key, $member]) {
             // a field the schema does not describe is any value
-            $property = $properties[(string) $key] ?? new Property(new UntypedSchema());
+            $property = $properties[$key] ?? new Property(new UntypedSchema());
             $location = self::location($member);
 
-            $name = $location === null ? (string) $key : $location->name ?? (string) $key;
+            $name = $location === null ? $key : $location->name ?? $key;
 
             if ($location instanceof Path) {
                 $paths[$name] = new PathParameter(
@@ -186,7 +186,7 @@ final readonly class OperationBuilder
             } elseif ($member->getAttributes(Body::class) !== []) {
                 $whole = $property;
             } else {
-                $body[(string) $key] = $property;
+                $body[$key] = $property;
             }
         }
 
@@ -202,9 +202,9 @@ final readonly class OperationBuilder
     }
 
     /**
-     * @param bool                    $all      whether the fields are all the fields of the class
-     * @param array<string, Property> $fields
-     * @param list<string>            $consumes
+     * @param bool                       $all      whether the fields are all the fields of the class
+     * @param array<array-key, Property> $fields
+     * @param list<string>               $consumes
      */
     private function body(AbstractSchema $schema, bool $all, ?Property $whole, array $fields, array $consumes): ?RequestBody
     {
@@ -218,11 +218,7 @@ final readonly class OperationBuilder
             $bodySchema = $all
                 ? $schema
                 : new ObjectSchema(properties: new Properties(...$fields));
-            $required = false;
-
-            foreach ($fields as $field) {
-                $required = $required || $field->required;
-            }
+            $required = array_filter($fields, static fn(Property $field): bool => $field->required) !== [];
         }
 
         $contents = [];
@@ -249,10 +245,10 @@ final readonly class OperationBuilder
         $declared = [];
 
         foreach ($route->responses as $response) {
-            $declared[$response->status][$response->mediaType ?? ''] ??= [];
-
-            if ($response->class !== null) {
-                $declared[$response->status][$response->mediaType ?? ''][] = $response->class;
+            if ($response->hasBody()) {
+                $declared[$response->status][$response->mediaType][] = $response->class;
+            } else {
+                $declared[$response->status] ??= [];
             }
         }
 
@@ -309,23 +305,33 @@ final readonly class OperationBuilder
             $items = [$scheme];
 
             foreach ($requirement->roles as $role) {
-                if ($scheme instanceof Oauth2Scheme || $scheme instanceof OpenIdConnectSecurityScheme) {
-                    $items[] = new ScopeName($scheme, $role);
-                } elseif ($this->version->isV31() && (
-                    $scheme instanceof ApiKeyScheme
-                    || $scheme instanceof HttpSecurityScheme
-                    || $scheme instanceof BasicHttpSecurityScheme
-                    || $scheme instanceof BearerHttpSecurityScheme
-                    || $scheme instanceof MutualTlsSecurityScheme
-                )) {
-                    // a role of another scheme is a word of 3.1; before it the 403 alone says it
-                    $items[] = new Role($scheme, $role);
-                }
+                $items[] = $this->role($scheme, $role);
             }
 
-            $alternatives[] = new SecuritySchemes(...$items);
+            $alternatives[] = $items;
         }
 
-        return new Securities(...$alternatives);
+        return new Securities(...array_map(
+            static fn(array $items): SecuritySchemes => new SecuritySchemes(...array_filter($items)),
+            $alternatives,
+        ));
+    }
+
+    /**
+     * A role is a scope of OAuth 2 and OpenID Connect in every version, and a role of another scheme from 3.1 on;
+     * before 3.1 the 403 alone says it.
+     */
+    private function role(AbstractSecurityScheme $scheme, string $role): Role|ScopeName|null
+    {
+        return match (true) {
+            $scheme instanceof Oauth2Scheme, $scheme instanceof OpenIdConnectSecurityScheme => new ScopeName($scheme, $role),
+            !$this->version->isV31() => null,
+            $scheme instanceof ApiKeyScheme,
+            $scheme instanceof HttpSecurityScheme,
+            $scheme instanceof BasicHttpSecurityScheme,
+            $scheme instanceof BearerHttpSecurityScheme,
+            $scheme instanceof MutualTlsSecurityScheme => new Role($scheme, $role),
+            default => throw new LogicException(\sprintf('%s is no security scheme of OpenAPI.', $scheme::class)),
+        };
     }
 }

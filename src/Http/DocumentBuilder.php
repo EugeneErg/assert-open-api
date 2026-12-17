@@ -60,23 +60,23 @@ final readonly class DocumentBuilder
 
         foreach ($routes as $route) {
             if ($route->request !== null) {
-                $requests[$route->request] = true;
+                $requests[$route->request] = $route->request;
                 $classes[] = $route->request;
             }
 
             foreach ($route->responses as $response) {
                 if ($response->class !== null) {
                     $classes[] = $response->class;
-                    $bodies[$response->class] = true;
+                    $bodies[$response->class] = $response->class;
                 }
             }
 
             foreach ($route->tags as $tag) {
-                $tags[$tag] ??= new Tag($tag);
+                $tags[$tag] = $tag;
             }
         }
 
-        $registry = new SchemaRegistry(array_values(array_unique($classes)), $this->namer);
+        $registry = new SchemaRegistry($classes, $this->namer);
         $errors = new ErrorResponses($registry);
         $operations = new OperationBuilder($registry, $errors, $this->securitySchemes, $this->version);
         $ids = self::ids($routes);
@@ -110,7 +110,7 @@ final readonly class DocumentBuilder
                     static fn(array $methods): Path => new Path(...$methods),
                     $paths,
                 )),
-                tags: new Tags(...array_values($tags)),
+                tags: new Tags(...array_map(static fn(string $name): Tag => new Tag($name), array_values($tags))),
                 version: $this->version,
             ),
             $registry->unexpressed,
@@ -127,43 +127,31 @@ final readonly class DocumentBuilder
      */
     private static function ids(array $routes): array
     {
-        $count = [];
-
-        foreach ($routes as $route) {
-            if ($route->name !== null) {
-                $count[$route->name] = ($count[$route->name] ?? 0) + \count($route->methods);
-            }
-        }
-
-        $candidates = [];
+        /** @var array<string, list<array{int, string}>> $byName */
+        $byName = [];
 
         foreach ($routes as $index => $route) {
             foreach ($route->methods as $method) {
                 if ($route->name !== null) {
-                    $candidates[$index][$method] = ($count[$route->name] ?? 0) === 1 ? $route->name : $route->name . '.' . $method;
+                    $byName[$route->name][] = [$index, $method];
                 }
             }
         }
 
-        $taken = [];
+        /** @var array<string, list<array{int, string}>> $byCandidate */
+        $byCandidate = [];
 
-        foreach ($candidates as $methods) {
-            foreach ($methods as $candidate) {
-                $taken[$candidate] = ($taken[$candidate] ?? 0) + 1;
+        foreach ($byName as $name => $operations) {
+            foreach ($operations as [$index, $method]) {
+                $byCandidate[\count($operations) === 1 ? $name : $name . '.' . $method][] = [$index, $method];
             }
         }
 
         $ids = [];
-        $numbers = [];
 
-        foreach ($candidates as $index => $methods) {
-            foreach ($methods as $method => $candidate) {
-                if (($taken[$candidate] ?? 0) > 1) {
-                    $numbers[$candidate] = ($numbers[$candidate] ?? 0) + 1;
-                    $candidate .= '.' . $numbers[$candidate];
-                }
-
-                $ids[$index][$method] = $candidate;
+        foreach ($byCandidate as $candidate => $operations) {
+            foreach ($operations as $number => [$index, $method]) {
+                $ids[$index][$method] = \count($operations) === 1 ? (string) $candidate : $candidate . '.' . ($number + 1);
             }
         }
 
@@ -174,8 +162,8 @@ final readonly class DocumentBuilder
      * The schemas of components: every class but a request class whose fields are not all the body — its body is
      * a schema of those fields, and it is no schema of its own — unless a response is that class too.
      *
-     * @param array<class-string, true> $requests
-     * @param array<int, object>        $responses the responses the operations give, by object id
+     * @param array<class-string, class-string> $requests
+     * @param array<int, object>                $responses the responses the operations give, by object id
      *
      * @return array<string, AbstractSchema>
      */
@@ -185,7 +173,7 @@ final readonly class DocumentBuilder
 
         foreach (array_keys($requests) as $class) {
             if (!OperationBuilder::isWholeBody($class)) {
-                $hidden[spl_object_id($registry->schemaOf($class))] = true;
+                $hidden[spl_object_id($registry->schemaOf($class))] = $class;
             }
         }
 
