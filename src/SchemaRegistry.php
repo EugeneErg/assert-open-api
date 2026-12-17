@@ -112,11 +112,18 @@ final readonly class SchemaRegistry
      */
     private static function omitNulls(Shape $shape): void
     {
-        foreach ($shape->properties as $key => $property) {
-            if ($property->nullable) {
-                $property->nullable = false;
-                $shape->required = array_values(array_diff($shape->required, [$key]));
+        $required = [];
+
+        foreach ($shape->required as $key) {
+            if (!($shape->properties[$key] ?? new Shape())->nullable) {
+                $required[] = $key;
             }
+        }
+
+        $shape->required = $required;
+
+        foreach ($shape->properties as $property) {
+            $property->nullable = false;
         }
     }
 
