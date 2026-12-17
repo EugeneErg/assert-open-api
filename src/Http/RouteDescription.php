@@ -39,9 +39,12 @@ final readonly class RouteDescription
      * @param list<ResponseDescription> $responses    from #[Responds]; 400, 401, 403 and 422 are added by the
      *                                                bridge. Responses of one status with bodies of different
      *                                                classes — a union of replies — are one response whose body
-     *                                                is one of them (oneOf); the same response twice is refused
+     *                                                is any of them (anyOf); the same response twice is refused
      * @param null|Access               $access       null for a route open to anyone
      * @param list<string>              $tags
+     * @param null|string               $summary      what the operation does, in a line: the first line of the
+     *                                                PHPDoc of the action
+     * @param null|string               $description  the rest of it
      */
     public function __construct(
         public string $path,
@@ -55,6 +58,8 @@ final readonly class RouteDescription
         public ErrorFormat $errors = ErrorFormat::Problem,
         public array $tags = [],
         public bool $deprecated = false,
+        public ?string $summary = null,
+        public ?string $description = null,
     ) {
         if (!str_starts_with($path, '/')) {
             throw new InvalidArgumentException(\sprintf('The path "%s" starts with "/".', $path));
@@ -69,6 +74,13 @@ final readonly class RouteDescription
         }
 
         $this->methods = self::methods($methods);
+
+        if ($summary === '' || $description === '') {
+            throw new InvalidArgumentException(\sprintf(
+                'Route "%s" has a summary and a description or none, not empty ones.',
+                $path,
+            ));
+        }
 
         if ($name === '') {
             throw new InvalidArgumentException(\sprintf('Route "%s" has a name or none, not an empty one.', $path));

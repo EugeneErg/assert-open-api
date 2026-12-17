@@ -111,7 +111,9 @@ final readonly class OperationBuilder
             parameters: $parameters,
             requestBody: $body,
             tags: $route->tags === [] ? null : new Tags(...array_map(static fn(string $name): Tag => new Tag($name), $route->tags)),
-            security: $route->access === null ? null : $this->security($route->access),
+            security: $this->security($route->access),
+            summary: $route->summary,
+            description: $route->description,
         );
     }
 
@@ -276,7 +278,7 @@ final readonly class OperationBuilder
                     $schemas = array_map($this->registry->schemaOf(...), $classes);
                     $contents[$mediaType] = new Content(schema: \count($schemas) === 1
                         ? $schemas[0]
-                        : new UntypedSchema(oneOf: new Schemas(...$schemas)));
+                        : new UntypedSchema(anyOf: new Schemas(...$schemas)));
                 }
             }
 
@@ -306,8 +308,16 @@ final readonly class OperationBuilder
         )] : $named));
     }
 
-    private function security(Access $access): Securities
+    /**
+     * The access of the route; a route open to anyone says so — `security: []` — when the document has schemes,
+     * or it would not differ from one whose security is not told.
+     */
+    private function security(?Access $access): ?Securities
     {
+        if ($access === null) {
+            return $this->schemes === [] ? null : new Securities();
+        }
+
         $alternatives = [];
 
         foreach ($access->requirements as $requirement) {

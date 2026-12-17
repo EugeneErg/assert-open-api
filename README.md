@@ -267,7 +267,7 @@ The bridge turns the descriptions into the operations of a document. A descripti
 refuses a template of the router, a method it does not know (`query` is of OpenAPI 3.2), a request class without
 `#[FromRequest]`, a field of the path the template has no variable for, a body with no media type to come in, and
 the same response twice. Responses of one status with bodies of different classes — a union of replies — are one
-response whose body is one of them (`oneOf`).
+response whose body is any of them (`anyOf`).
 
 ### The document of the routes
 
@@ -282,6 +282,7 @@ $document = (new DocumentBuilder(
     new Info('Shop', '1'),
     ['bearer' => new BearerHttpSecurityScheme()],  // the schemes the routes require, by name
     Version::V310,                                  // the default
+    servers: new Servers(new Server('https://shop.example.com/api')),
 ))->build($routes);
 
 (new Builder(...['openapi.json' => $document->openapi]))->save($directory);
@@ -296,7 +297,8 @@ $document->unexpressed;  // the rules of the classes the schemas could not say
   route consumes; a field with `#[Body]` is the whole body. A request class all of whose fields are the body is a
   schema of its own and the body refers to it; any other request class is no schema at all — its body is the
   schema of its fields of the body alone, and `id` and `page` stay parameters.
-- **Responses** are the declared ones, a status with bodies of several classes being `oneOf` them. A route that
+- **Responses** are the declared ones, a status with bodies of several classes being `anyOf` them — not `oneOf`: two classes may share their fields, and a
+  body of both would then be valid by neither. A route that
   declares none has a `default` response that says so. Besides them, from `components.responses`: `400`
   (`BadRequest`) for a route with a body, `422` (`ValidationFailed`, the `Problem` of assert-http with its
   `errors`, or `LaravelValidationFailed` for `ErrorFormat::Laravel`, whose 400 is `LaravelBadRequest`, `{message}`) for a route with a request, `401`
@@ -305,8 +307,11 @@ $document->unexpressed;  // the rules of the classes the schemas could not say
 - **Files** — `SplFileInfo` (the uploaded files of Symfony and Laravel) and PSR-7's `UploadedFileInterface` — are
   strings of bytes: `format: binary` before 3.1, `contentMediaType: application/octet-stream` from it. A class of
   `#[OmitNulls]` (the `Problem` of assert-http) has no null in its schema: such a field is left out, not null.
-- **Security** is the alternatives of the access. A role is written for a scheme of OAuth 2 or OpenID Connect as a
+- **Security** is the alternatives of the access; an open route of a document that has schemes says
+  `security: []`, or it would not differ from one whose security is not told. A role is written for a scheme of OAuth 2 or OpenID Connect as a
   scope, for another scheme from OpenAPI 3.1 on; before 3.1 the 403 alone says it.
+- **summary** and **description** are the route's, which an adapter takes from the PHPDoc of the action: its first
+  line and the rest.
 - **The operationId** is the name of the route; when one name makes several operations, the method is added to
   it, and a number when that is not enough (`twice.get.1`, `twice.get.2`).
 

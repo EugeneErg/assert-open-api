@@ -18,6 +18,7 @@ use EugeneErg\OpenApi\Info;
 use EugeneErg\OpenApi\Openapi;
 use EugeneErg\OpenApi\Paths;
 use EugeneErg\OpenApi\Paths\Path;
+use EugeneErg\OpenApi\Servers;
 use EugeneErg\OpenApi\Tags;
 use EugeneErg\OpenApi\Tags\Tag;
 use EugeneErg\OpenApi\Version;
@@ -40,12 +41,14 @@ final readonly class DocumentBuilder
      * @param array<string, AbstractSecurityScheme> $securitySchemes by the names the routes require them by
      * @param null|Closure(class-string): string    $namer           the name of the schema of a class without
      *                                                               #[SchemaName]
+     * @param null|Servers                          $servers         where the API is served
      */
     public function __construct(
         private Info $info,
         private array $securitySchemes = [],
         private Version $version = Version::V310,
         private ?Closure $namer = null,
+        private ?Servers $servers = null,
     ) {}
 
     /**
@@ -101,6 +104,7 @@ final readonly class DocumentBuilder
         return new Document(
             new Openapi(
                 info: $this->info,
+                servers: $this->servers,
                 components: new Components(
                     schemas: Schemas::fromArray(self::schemas($registry, array_diff_key($requests, $bodies), $errors, $responses)),
                     responses: new Responses(null, ...self::shared($errors, $responses)),
