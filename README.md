@@ -310,6 +310,8 @@ $document->unexpressed;  // the rules of the classes the schemas could not say
 - **The operationId** is the name of the route; when one name makes several operations, the method is added to
   it, and a number when that is not enough (`twice.get.1`, `twice.get.2`).
 
+The commands of the adapters keep the document in a file of the repository: `Http\DocumentFile` writes it, JSON or YAML by its name, and tells whether it is current, for a CI that refuses a document left behind the code; `Http\SecuritySchemes::of()` makes the security schemes of a configuration (`['bearer' => ['type' => 'bearer', 'format' => 'JWT']]`, also `basic`, `apiKey` with `name` and `in`, `openIdConnect` with `url`; another kind as an object).
+
 ## Development
 
 ```bash
