@@ -25,29 +25,34 @@ final readonly class DocumentFile
     ) {}
 
     /**
-     * The text of the document as this file holds it.
+     * The text of the document as this file holds it: the document of the routes, or that document merged into
+     * an older one.
      */
-    public function encode(Openapi $openapi): string
+    public function encode(MergedDocument|Openapi $document): string
     {
         $name = basename($this->path);
         $encoder = preg_match('{\.ya?ml$}i', $name) === 1 ? new YamlEncoder() : new JsonEncoder();
 
+        if ($document instanceof MergedDocument) {
+            return $document->encode($encoder);
+        }
+
         // one document and no files of its own: the one text the builder gives
-        return implode('', (new Builder(...[$name => $openapi]))->encode('', $encoder));
+        return implode('', (new Builder(...[$name => $document]))->encode('', $encoder));
     }
 
     /**
      * Whether the file holds this document already.
      */
-    public function isCurrent(Openapi $openapi): bool
+    public function isCurrent(MergedDocument|Openapi $document): bool
     {
-        return is_file($this->path) && file_get_contents($this->path) === $this->encode($openapi);
+        return is_file($this->path) && file_get_contents($this->path) === $this->encode($document);
     }
 
     /**
      * @throws RuntimeException a file that cannot be written
      */
-    public function write(Openapi $openapi): void
+    public function write(MergedDocument|Openapi $document): void
     {
         $directory = \dirname($this->path);
 
@@ -55,7 +60,7 @@ final readonly class DocumentFile
             throw new RuntimeException(\sprintf('Cannot make the directory %s of %s.', $directory, $this->path));
         }
 
-        if (file_put_contents($this->path, $this->encode($openapi)) === false) {
+        if (file_put_contents($this->path, $this->encode($document)) === false) {
             throw new RuntimeException(\sprintf('Cannot write %s.', $this->path));
         }
     }

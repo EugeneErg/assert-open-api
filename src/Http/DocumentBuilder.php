@@ -101,12 +101,23 @@ final readonly class DocumentBuilder
             }
         }
 
+        $schemas = self::schemas($registry, array_diff_key($requests, $bodies), $errors, $responses);
+        $classes = [];
+
+        foreach ($registry->schemas as $class => $schema) {
+            $name = array_search($schema, $schemas, true);
+
+            if (\is_string($name)) {
+                $classes[$name] = $class;
+            }
+        }
+
         return new Document(
             new Openapi(
                 info: $this->info,
                 servers: $this->servers,
                 components: new Components(
-                    schemas: Schemas::fromArray(self::schemas($registry, array_diff_key($requests, $bodies), $errors, $responses)),
+                    schemas: Schemas::fromArray($schemas),
                     responses: new Responses(null, ...self::shared($errors, $responses)),
                     securitySchemes: new SecuritySchemes(...$this->securitySchemes),
                 ),
@@ -118,6 +129,7 @@ final readonly class DocumentBuilder
                 version: $this->version,
             ),
             $registry->unexpressed,
+            $classes,
         );
     }
 

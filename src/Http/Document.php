@@ -14,10 +14,13 @@ use EugeneErg\OpenApi\Openapi;
 final readonly class Document
 {
     /**
-     * @param list<Unexpressed> $unexpressed
+     * @param list<Unexpressed>           $unexpressed
+     * @param array<string, class-string> $classes     the class of each schema of components, by its name: what
+     *                                                 brought it into the document
      */
     public function __construct(
         public Openapi $openapi,
         public array $unexpressed,
+        public array $classes = [],
     ) {}
 }

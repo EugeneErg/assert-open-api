@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace EugeneErg\AssertOpenApi\Tests\Http;
 
 use EugeneErg\AssertOpenApi\Collector;
+use EugeneErg\AssertHttp\Problems\Problem;
+use EugeneErg\AssertHttp\Problems\Error;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Registry\Line;
 use EugeneErg\AssertOpenApi\Http\Access;
 use EugeneErg\AssertOpenApi\Http\Document;
 use EugeneErg\AssertOpenApi\Http\DocumentBuilder;
@@ -206,6 +209,21 @@ final class DocumentBuilderTest extends TestCase
 
         self::assertStringContainsString('"$ref":"#/components/schemas/Shop.CreateOrder"', $json);
         self::assertStringContainsString('"$ref":"#/components/schemas/Shop.Problem"', $json);
+    }
+
+    public function testTellsTheClassOfEachSchema(): void
+    {
+        $document = (new DocumentBuilder(
+            new Info('Shop', '1'),
+            namer: static fn(string $class): string => 'Shop.' . Collector::name($class),
+        ))->build([new RouteDescription('/orders', ['post'], request: CreateOrder::class)]);
+
+        self::assertSame([
+            'Shop.Problem' => Problem::class,
+            'Shop.Error' => Error::class,
+            'Shop.CreateOrder' => CreateOrder::class,
+            'Shop.Line' => Line::class,
+        ], $document->classes);
     }
 
     public function testListsWhatTheSchemasCouldNotSay(): void
