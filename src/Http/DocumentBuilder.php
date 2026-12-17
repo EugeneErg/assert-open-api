@@ -171,7 +171,7 @@ final readonly class DocumentBuilder
     {
         $hidden = [];
 
-        foreach (array_keys($requests) as $class) {
+        foreach ($requests as $class) {
             if (!OperationBuilder::isWholeBody($class)) {
                 $hidden[spl_object_id($registry->schemaOf($class))] = $class;
             }

@@ -150,6 +150,19 @@ final class DocumentBuilderTest extends TestCase
         self::assertStringNotContainsString('Unauthorized', $json);
     }
 
+    /**
+     * A route named by digits is still an operationId, a string.
+     *
+     * @throws JsonException
+     */
+    public function testNamesAnOperationByDigits(): void
+    {
+        self::assertStringContainsString(
+            '"operationId":"42"',
+            self::json((new DocumentBuilder(new Info('Shop', '1')))->build([new RouteDescription('/answer', ['get'], '42')])),
+        );
+    }
+
     public function testDefaultsToOpenApi31(): void
     {
         self::assertSame(
