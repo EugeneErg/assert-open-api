@@ -280,8 +280,8 @@ final class Collector
 
         if (self::isFile($nested->class)) {
             // a file is no class of the data: it is the bytes of a part of multipart/form-data
+            // (it stands for an element of #[Each]: whether it is there is the rule of the list)
             self::file(self::at($node, $nested->subject->path));
-            $this->require($node, $nested->subject->path, $scope);
 
             return;
         }
@@ -464,13 +464,10 @@ final class Collector
         $types = [];
 
         foreach (explode('|', $type) as $name) {
-            if (self::isFile($name)) {
-                self::file($target);
-
-                return true;
-            }
-
-            $mapped = self::TYPES[$name] ?? null;
+            // a file is a string of bytes
+            $file = self::isFile($name);
+            $target->file = $target->file || $file;
+            $mapped = $file ? ['string'] : self::TYPES[$name] ?? null;
 
             if ($mapped === null) {
                 return $this->skip($label, 'type', 'a class, which JSON has no type for');

@@ -15,6 +15,7 @@ final readonly class Sparse
     public function __construct(
         public string $id,
         public ?string $note,
+        public string $code,
         public ?Line $line = null,
     ) {}
 }

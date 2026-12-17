@@ -79,24 +79,33 @@ final class SchemaRegistryTest extends TestCase
      * @throws JsonException
      */
     #[DataProvider('provideDescribesAFileAsBytesCases')]
-    public function testDescribesAFileAsBytes(Version $version, string $file): void
+    public function testDescribesAFileAsBytes(Version $version, string $file, string $nullable): void
     {
         $registry = new SchemaRegistry([Attachment::class], version: $version);
         $json = self::document($registry, $version);
 
         self::assertStringContainsString('"Attachment":{"type":"object","properties":{"psr":' . $file, $json);
         self::assertStringContainsString('"more":{"type":"array","items":' . $file . '}', $json);
+        self::assertStringContainsString('"preview":' . $nullable, $json);
         self::assertSame([], $registry->unexpressed);
     }
 
     /**
-     * @return iterable<string, array{Version, string}>
+     * @return iterable<string, array{Version, string, string}>
      */
     public static function provideDescribesAFileAsBytesCases(): iterable
     {
-        yield '3.1' => [Version::V310, '{"type":"string","contentMediaType":"application/octet-stream"}'];
+        yield '3.1' => [
+            Version::V310,
+            '{"type":"string","contentMediaType":"application/octet-stream"}',
+            '{"type":["string","null"],"contentMediaType":"application/octet-stream"}',
+        ];
 
-        yield '3.0' => [Version::V304, '{"type":"string","format":"binary"}'];
+        yield '3.0' => [
+            Version::V304,
+            '{"type":"string","format":"binary"}',
+            '{"type":"string","nullable":true,"format":"binary"}',
+        ];
     }
 
     /**
@@ -107,8 +116,8 @@ final class SchemaRegistryTest extends TestCase
     public function testDescribesAClassWithoutItsNulls(): void
     {
         self::assertStringContainsString(
-            '"Sparse":{"type":"object","properties":{"id":{"type":"string"},"note":{"type":"string"},'
-            . '"line":{"$ref":"#/components/schemas/Line"}},"required":["id"]}',
+            '"Sparse":{"type":"object","properties":{"id":{"type":"string"},"note":{"type":"string"},"code":{"type":"string"},'
+            . '"line":{"$ref":"#/components/schemas/Line"}},"required":["id","code"]}',
             self::document(new SchemaRegistry([Sparse::class]), Version::V310),
         );
     }
