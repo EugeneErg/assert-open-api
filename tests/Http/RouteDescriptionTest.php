@@ -45,6 +45,8 @@ final class RouteDescriptionTest extends TestCase
             errors: ErrorFormat::Laravel,
             tags: ['Orders'],
             deprecated: true,
+            summary: 'Update an order.',
+            description: 'All of it.',
         );
 
         self::assertSame('/orders/{id}', $route->path);
@@ -58,6 +60,8 @@ final class RouteDescriptionTest extends TestCase
         self::assertSame(ErrorFormat::Laravel, $route->errors);
         self::assertSame(['Orders'], $route->tags);
         self::assertTrue($route->deprecated);
+        self::assertSame('Update an order.', $route->summary);
+        self::assertSame('All of it.', $route->description);
     }
 
     public function testDefaultsToAnOpenRouteOfJsonAndProblems(): void
@@ -73,6 +77,8 @@ final class RouteDescriptionTest extends TestCase
         self::assertSame(ErrorFormat::Problem, $route->errors);
         self::assertSame([], $route->tags);
         self::assertFalse($route->deprecated);
+        self::assertNull($route->summary);
+        self::assertNull($route->description);
     }
 
     public function testTakesEveryMethodOfAnOperation(): void
@@ -298,6 +304,22 @@ final class RouteDescriptionTest extends TestCase
             new ResponseDescription(204),
             'The route "/orders" declares the response 204 without a body twice.',
         ];
+    }
+
+    public function testRefusesAnEmptySummary(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Route "/orders" has a summary and a description or none, not empty ones.');
+
+        new RouteDescription('/orders', ['get'], summary: '');
+    }
+
+    public function testRefusesAnEmptyDescription(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Route "/orders" has a summary and a description or none, not empty ones.');
+
+        new RouteDescription('/orders', ['get'], summary: 'Orders.', description: '');
     }
 
     public function testTakesAVariableAfterAnother(): void

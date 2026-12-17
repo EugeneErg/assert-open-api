@@ -22,6 +22,8 @@
                         "$ref": "#/components/responses/ValidationFailed"
                     }
                 },
+                "summary": "Find orders.",
+                "description": "By their status, a page at a time.",
                 "operationId": "orders.get",
                 "parameters": [
                     {
@@ -77,7 +79,8 @@
                 ],
                 "tags": [
                     "Orders"
-                ]
+                ],
+                "security": []
             },
             "post": {
                 "responses": {
@@ -135,7 +138,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "oneOf": [
+                                    "anyOf": [
                                         {
                                             "$ref": "#/components/schemas/OrderView"
                                         },
@@ -235,7 +238,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "oneOf": [
+                                    "anyOf": [
                                         {
                                             "$ref": "#/components/schemas/OrderView"
                                         },
@@ -358,7 +361,8 @@
                         }
                     },
                     "required": true
-                }
+                },
+                "security": []
             }
         },
         "/orders/{id}": {
@@ -384,7 +388,8 @@
                         "name": "id",
                         "in": "path"
                     }
-                ]
+                ],
+                "security": []
             }
         },
         "/shops/{shop}": {
@@ -440,7 +445,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/blog/{page}.{_format}": {
@@ -469,7 +475,8 @@
                         "name": "_format",
                         "in": "path"
                     }
-                ]
+                ],
+                "security": []
             }
         },
         "/uploads": {
@@ -495,7 +502,8 @@
                         }
                     },
                     "required": true
-                }
+                },
+                "security": []
             }
         },
         "/health": {
@@ -505,7 +513,8 @@
                         "description": "The responses of the route are not declared."
                     }
                 },
-                "operationId": "health"
+                "operationId": "health",
+                "security": []
             }
         },
         "/ping": {
@@ -515,7 +524,8 @@
                         "description": "The responses of the route are not declared."
                     }
                 },
-                "operationId": "ping.get"
+                "operationId": "ping.get",
+                "security": []
             },
             "head": {
                 "responses": {
@@ -523,7 +533,8 @@
                         "description": "The responses of the route are not declared."
                     }
                 },
-                "operationId": "ping.head"
+                "operationId": "ping.head",
+                "security": []
             }
         },
         "/a": {
@@ -533,7 +544,8 @@
                         "description": "The responses of the route are not declared."
                     }
                 },
-                "operationId": "twice.get.1"
+                "operationId": "twice.get.1",
+                "security": []
             }
         },
         "/b": {
@@ -543,7 +555,8 @@
                         "description": "The responses of the route are not declared."
                     }
                 },
-                "operationId": "twice.get.2"
+                "operationId": "twice.get.2",
+                "security": []
             }
         }
     },
@@ -782,5 +795,10 @@
                 "scheme": "bearer"
             }
         }
-    }
+    },
+    "servers": [
+        {
+            "url": "https://shop.example.com/api"
+        }
+    ]
 }

@@ -48,6 +48,8 @@ use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Flows\Scopes;
 use EugeneErg\OpenApi\Components\SecuritySchemes\Oauth2Security\Scheme as Oauth2Scheme;
 use EugeneErg\OpenApi\Components\SecuritySchemes\OpenIdConnectSecurityScheme;
 use EugeneErg\OpenApi\Info;
+use EugeneErg\OpenApi\Servers;
+use EugeneErg\OpenApi\Servers\Server;
 use EugeneErg\OpenApi\Version;
 use JsonException;
 use LogicException;
@@ -90,6 +92,7 @@ final class DocumentBuilderTest extends TestCase
             new Info('Shop', '1'),
             ['bearer' => new BearerHttpSecurityScheme()],
             $version,
+            servers: new Servers(new Server('https://shop.example.com/api')),
         ))->build(self::routes());
 
         self::assertJsonStringEqualsJsonFile(
@@ -165,6 +168,19 @@ final class DocumentBuilderTest extends TestCase
         self::assertStringContainsString(
             '"operationId":"42"',
             self::json((new DocumentBuilder(new Info('Shop', '1')))->build([new RouteDescription('/answer', ['get'], '42')])),
+        );
+    }
+
+    /**
+     * Without schemes nothing is secured, and an open operation needs not say it.
+     *
+     * @throws JsonException
+     */
+    public function testLeavesTheSecurityOutWithoutSchemes(): void
+    {
+        self::assertStringNotContainsString(
+            'security',
+            self::json((new DocumentBuilder(new Info('Shop', '1')))->build([new RouteDescription('/health', ['get'])])),
         );
     }
 
@@ -375,6 +391,8 @@ final class DocumentBuilderTest extends TestCase
                 consumes: [],
                 responses: [new ResponseDescription(200, OrderView::class, $json)],
                 tags: ['Orders'],
+                summary: 'Find orders.',
+                description: 'By their status, a page at a time.',
             ),
             new RouteDescription(
                 '/orders',
