@@ -76,7 +76,7 @@ final readonly class DocumentBuilder
             }
         }
 
-        $registry = new SchemaRegistry($classes, $this->namer);
+        $registry = new SchemaRegistry($classes, $this->namer, $this->version);
         $errors = new ErrorResponses($registry);
         $operations = new OperationBuilder($registry, $errors, $this->securitySchemes, $this->version);
         $ids = self::ids($routes);
@@ -102,7 +102,7 @@ final readonly class DocumentBuilder
             new Openapi(
                 info: $this->info,
                 components: new Components(
-                    schemas: new Schemas(...self::schemas($registry, array_diff_key($requests, $bodies), $errors, $responses)),
+                    schemas: Schemas::fromArray(self::schemas($registry, array_diff_key($requests, $bodies), $errors, $responses)),
                     responses: new Responses(null, ...self::shared($errors, $responses)),
                     securitySchemes: new SecuritySchemes(...$this->securitySchemes),
                 ),
@@ -172,6 +172,14 @@ final readonly class DocumentBuilder
         $hidden = [];
 
         foreach ($requests as $class) {
+            if (!OperationBuilder::isWholeBody($class) && isset($registry->held[$class])) {
+                throw new LogicException(\sprintf(
+                    'The request class %s is also a field of another class, where it would be a schema with the '
+                    . 'fields of the path and the query in it: give that field a class of its own.',
+                    $class,
+                ));
+            }
+
             if (!OperationBuilder::isWholeBody($class)) {
                 $hidden[spl_object_id($registry->schemaOf($class))] = $class;
             }
@@ -205,6 +213,7 @@ final readonly class DocumentBuilder
                 'Forbidden' => $errors->forbidden,
                 'ValidationFailed' => $errors->validationFailed,
                 'LaravelValidationFailed' => $errors->laravelValidationFailed,
+                'LaravelBadRequest' => $errors->laravelBadRequest,
             ],
             static fn(Response $response): bool => isset($responses[spl_object_id($response)]),
         );

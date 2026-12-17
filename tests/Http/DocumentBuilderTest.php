@@ -26,6 +26,11 @@ use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\ReplaceNote;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\SearchOrders;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\ShowOrder;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\UpdateOrder;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\Upload;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\CookieStyled;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\Filter;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\Report;
+use EugeneErg\OpenApi\Exceptions\InvalidArgumentOpenapiException;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Registry\Account;
 use EugeneErg\AssertOpenApi\Unexpressed;
 use EugeneErg\OpenApi\Builder;
@@ -266,6 +271,50 @@ final class DocumentBuilderTest extends TestCase
         ]);
     }
 
+    /**
+     * The style of a cookie of 3.2 has no word before it: the document is refused, not written wrong.
+     */
+    public function testRefusesTheCookieStyleBefore32(): void
+    {
+        $document = (new DocumentBuilder(new Info('Shop', '1')))->build([
+            new RouteDescription('/theme', ['get'], request: CookieStyled::class, consumes: []),
+        ]);
+
+        $this->expectException(InvalidArgumentOpenapiException::class);
+        $this->expectExceptionMessage('The cookie style is only available since OpenAPI 3.2, got 3.1.0.');
+
+        (new Builder(...['openapi.json' => $document->openapi]))->prepareToSave();
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testWritesTheCookieStyleOf32(): void
+    {
+        $json = self::json((new DocumentBuilder(new Info('Shop', '1'), version: Version::V320))->build([
+            new RouteDescription('/theme', ['get'], request: CookieStyled::class, consumes: []),
+        ]));
+
+        self::assertStringContainsString('"explode":false,"style":"cookie","name":"theme","in":"cookie"', $json);
+    }
+
+    public function testRefusesARequestClassAnotherClassHolds(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage(
+            'The request class ' . Filter::class . ' is also a field of another class, where it would be a schema '
+            . 'with the fields of the path and the query in it: give that field a class of its own.',
+        );
+
+        (new DocumentBuilder(new Info('Shop', '1')))->build([new RouteDescription(
+            '/reports',
+            ['get'],
+            request: Filter::class,
+            consumes: [],
+            responses: [new ResponseDescription(200, Report::class, 'application/json')],
+        )]);
+    }
+
     public function testRefusesASchemeWhenThereAreNone(): void
     {
         $this->expectException(LogicException::class);
@@ -366,6 +415,17 @@ final class DocumentBuilderTest extends TestCase
                 'shop_rename',
                 RenameShop::class,
                 responses: [new ResponseDescription(200, OrderView::class, $json), new ResponseDescription(200)],
+            ),
+            // variables no request class describes: strings, of the pattern the route requires
+            new RouteDescription('/blog/{page}.{_format}', ['get'], 'blog', requirements: ['page' => '\d+']),
+            new RouteDescription(
+                '/uploads',
+                ['post'],
+                'upload',
+                Upload::class,
+                consumes: ['multipart/form-data'],
+                responses: [new ResponseDescription(204)],
+                errors: ErrorFormat::Laravel,
             ),
             new RouteDescription('/health', ['get'], 'health'),
             new RouteDescription('/ping', ['get', 'head'], 'ping'),

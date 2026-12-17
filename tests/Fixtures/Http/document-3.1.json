@@ -36,6 +36,16 @@
                     },
                     {
                         "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        },
+                        "name": "7",
+                        "in": "header"
+                    },
+                    {
+                        "schema": {
                             "type": "string"
                         },
                         "explode": false,
@@ -146,7 +156,7 @@
                         "description": "No Content"
                     },
                     "400": {
-                        "$ref": "#/components/responses/BadRequest"
+                        "$ref": "#/components/responses/LaravelBadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -246,7 +256,7 @@
                         "description": "No Content"
                     },
                     "400": {
-                        "$ref": "#/components/responses/BadRequest"
+                        "$ref": "#/components/responses/LaravelBadRequest"
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -433,6 +443,61 @@
                 }
             }
         },
+        "/blog/{page}.{_format}": {
+            "get": {
+                "responses": {
+                    "default": {
+                        "description": "The responses of the route are not declared."
+                    }
+                },
+                "operationId": "blog",
+                "parameters": [
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^(?:\\d+)$"
+                        },
+                        "name": "page",
+                        "in": "path"
+                    },
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "name": "_format",
+                        "in": "path"
+                    }
+                ]
+            }
+        },
+        "/uploads": {
+            "post": {
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/LaravelBadRequest"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/LaravelValidationFailed"
+                    }
+                },
+                "operationId": "upload",
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Upload"
+                            }
+                        }
+                    },
+                    "required": true
+                }
+            }
+        },
         "/health": {
             "get": {
                 "responses": {
@@ -504,22 +569,13 @@
                         "type": "string"
                     },
                     "detail": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
+                        "type": "string"
                     },
                     "instance": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
+                        "type": "string"
                     },
                     "errors": {
-                        "type": [
-                            "array",
-                            "null"
-                        ],
+                        "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/Error"
                         }
@@ -613,6 +669,25 @@
                     "id"
                 ]
             },
+            "Upload": {
+                "type": "object",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "contentMediaType": "application/octet-stream"
+                    },
+                    "attachments": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "contentMediaType": "application/octet-stream"
+                        }
+                    }
+                },
+                "required": [
+                    "file"
+                ]
+            },
             "LaravelValidationErrors": {
                 "type": "object",
                 "properties": {
@@ -678,6 +753,24 @@
                     "application/json": {
                         "schema": {
                             "$ref": "#/components/schemas/LaravelValidationErrors"
+                        }
+                    }
+                }
+            },
+            "LaravelBadRequest": {
+                "description": "The request cannot be read.",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "message": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "message"
+                            ]
                         }
                     }
                 }

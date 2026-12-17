@@ -26,6 +26,7 @@ use EugeneErg\OpenApi\Components\Schemas\String\Strings;
 use EugeneErg\OpenApi\Components\Schemas\Untyped\EnumSchema as UntypedEnum;
 use EugeneErg\OpenApi\Components\Schemas\Untyped\Schema as UntypedSchema;
 use EugeneErg\OpenApi\Components\Schemas\Untyped\Schemas;
+use EugeneErg\OpenApi\Version;
 use EugeneErg\OpenApi\Components\Schemas\Untyped\Values;
 
 /**
@@ -38,13 +39,20 @@ final class SchemaBuilder
     /** @var array<class-string, AbstractSchema> the schemas of the classes built so far */
     public array $classes = [];
 
+    /** @var array<class-string, int> how many times each class was asked for, by the registry and by the shapes */
+    public array $uses = [];
+
     /** @var array<class-string, bool> the classes being built: one met inside itself is a reference */
     private array $building = [];
 
     /**
      * @param array<class-string, Shape> $shapes the classes the rule refers to
      */
-    public function __construct(private readonly array $shapes = []) {}
+    public function __construct(
+        private readonly array $shapes = [],
+        /** the version the schemas are for: a file is `format: binary` before 3.1, `contentMediaType` from it */
+        private readonly Version $version = Version::V310,
+    ) {}
 
     public function build(Shape $shape): AbstractSchema
     {
@@ -124,7 +132,8 @@ final class SchemaBuilder
                 minLength: $length[0],
                 maxLength: $length[1],
                 pattern: $shape->pattern,
-                format: $shape->format,
+                format: $shape->file && !$this->version->isV31() ? 'binary' : $shape->format,
+                contentMediaType: $shape->file && $this->version->isV31() ? 'application/octet-stream' : null,
                 if: $if,
                 then: $then,
                 else: $else,
@@ -328,6 +337,8 @@ final class SchemaBuilder
      */
     private function schemaOf(string $class): AbstractSchema
     {
+        $this->uses[$class] = ($this->uses[$class] ?? 0) + 1;
+
         if ($this->building[$class] ?? false) {
             // read once the class is built, which it is by then
             // @phpstan-ignore offsetAccess.notFound

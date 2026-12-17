@@ -38,6 +38,8 @@ final readonly class ErrorResponses
 
     public Response $laravelValidationFailed;
 
+    public Response $laravelBadRequest;
+
     public Response $unauthorized;
 
     public Response $forbidden;
@@ -68,8 +70,25 @@ final readonly class ErrorResponses
             description: 'The request breaks the rules of its fields.',
             content: self::content('application/json', $this->laravelErrors),
         );
+        $this->laravelBadRequest = new Response(
+            description: 'The request cannot be read.',
+            content: self::content('application/json', new ObjectSchema(properties: new Properties(
+                message: new Property(new StringSchema(), required: true),
+            ))),
+        );
         $this->unauthorized = new Response(description: 'The caller is not authenticated.');
         $this->forbidden = new Response(description: 'The caller may not do this.');
+    }
+
+    /**
+     * The 400 of the format the route answers in: Laravel writes its own exception as {message}.
+     */
+    public function badRequest(ErrorFormat $format): Response
+    {
+        return match ($format) {
+            ErrorFormat::Problem => $this->badRequest,
+            ErrorFormat::Laravel => $this->laravelBadRequest,
+        };
     }
 
     /**

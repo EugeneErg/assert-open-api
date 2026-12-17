@@ -289,16 +289,22 @@ $document->unexpressed;  // the rules of the classes the schemas could not say
 ```
 
 - **Parameters** are the fields of the request class with `#[Path]`, `#[Query]`, `#[Header]` or `#[Cookie]`, with
-  their names, styles and `explode` as the attributes say. The **body** is the other fields, in each media type the
+  their names, styles and `explode` as the attributes say; `Accept`, `Content-Type` and `Authorization` are left
+  to the content and the security, as the specification asks. A variable of the path the request class does not
+  describe — a route without one, a model bound by the framework — is a required string, of the pattern the route
+  requires (`^(?:\d+)$`). The **body** is the other fields, in each media type the
   route consumes; a field with `#[Body]` is the whole body. A request class all of whose fields are the body is a
   schema of its own and the body refers to it; any other request class is no schema at all — its body is the
   schema of its fields of the body alone, and `id` and `page` stay parameters.
 - **Responses** are the declared ones, a status with bodies of several classes being `oneOf` them. A route that
   declares none has a `default` response that says so. Besides them, from `components.responses`: `400`
   (`BadRequest`) for a route with a body, `422` (`ValidationFailed`, the `Problem` of assert-http with its
-  `errors`, or `LaravelValidationFailed` for `ErrorFormat::Laravel`) for a route with a request, `401`
+  `errors`, or `LaravelValidationFailed` for `ErrorFormat::Laravel`, whose 400 is `LaravelBadRequest`, `{message}`) for a route with a request, `401`
   (`Unauthorized`) for a route with access and `403` (`Forbidden`) where it can refuse. The bodies of 401 and 403
   are written by the framework, so they have none here.
+- **Files** — `SplFileInfo` (the uploaded files of Symfony and Laravel) and PSR-7's `UploadedFileInterface` — are
+  strings of bytes: `format: binary` before 3.1, `contentMediaType: application/octet-stream` from it. A class of
+  `#[OmitNulls]` (the `Problem` of assert-http) has no null in its schema: such a field is left out, not null.
 - **Security** is the alternatives of the access. A role is written for a scheme of OAuth 2 or OpenID Connect as a
   scope, for another scheme from OpenAPI 3.1 on; before 3.1 the 403 alone says it.
 - **The operationId** is the name of the route; when one name makes several operations, the method is added to

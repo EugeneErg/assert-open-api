@@ -6,7 +6,9 @@ namespace EugeneErg\AssertOpenApi;
 
 use Closure;
 use EugeneErg\Assert\Assert;
+use EugeneErg\AssertHttp\Attributes\OmitNulls;
 use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchema;
+use EugeneErg\OpenApi\Version;
 use InvalidArgumentException;
 use LogicException;
 use ReflectionClass;
@@ -27,14 +29,18 @@ final readonly class SchemaRegistry
     /** @var array<string, AbstractSchema> the schemas by their names, for components.schemas */
     public array $components;
 
+    /** @var array<class-string, class-string> the classes a field of another class holds */
+    public array $held;
+
     /** @var list<Unexpressed> what of the classes the schemas could not say */
     public array $unexpressed;
 
     /**
      * @param list<class-string>                 $classes
      * @param null|Closure(class-string): string $namer   the name of a class without #[SchemaName]
+     * @param Version                            $version the version the schemas are for
      */
-    public function __construct(array $classes, ?Closure $namer = null)
+    public function __construct(array $classes, ?Closure $namer = null, Version $version = Version::V310)
     {
         $collector = new Collector();
 
@@ -42,7 +48,13 @@ final readonly class SchemaRegistry
             $collector->visit(Assert::attributes($class), new Shape(), new Scope());
         }
 
-        $builder = new SchemaBuilder($collector->classes);
+        foreach ($collector->classes as $class => $shape) {
+            if ((new ReflectionClass($class))->getAttributes(OmitNulls::class) !== []) {
+                self::omitNulls($shape);
+            }
+        }
+
+        $builder = new SchemaBuilder($collector->classes, $version);
         $schemas = [];
         $components = [];
         $owners = [];
@@ -70,6 +82,16 @@ final readonly class SchemaRegistry
         $this->schemas = $schemas;
         $this->components = $components;
         $this->unexpressed = $collector->unexpressed;
+        $held = [];
+
+        // each class is asked for once by the loop above; more than once, a field holds it as well
+        foreach ($builder->uses as $class => $uses) {
+            if ($uses > 1) {
+                $held[$class] = $class;
+            }
+        }
+
+        $this->held = $held;
     }
 
     /**
@@ -83,6 +105,19 @@ final readonly class SchemaRegistry
             'The class %s is not one of the registry, nor held by one of them.',
             $class,
         ));
+    }
+
+    /**
+     * A class of #[OmitNulls] leaves out a field that is null: the field is never null, and it may be absent.
+     */
+    private static function omitNulls(Shape $shape): void
+    {
+        foreach ($shape->properties as $key => $property) {
+            if ($property->nullable) {
+                $property->nullable = false;
+                $shape->required = array_values(array_diff($shape->required, [$key]));
+            }
+        }
     }
 
     /**

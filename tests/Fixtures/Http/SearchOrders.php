@@ -29,5 +29,11 @@ final readonly class SearchOrders
         public ?string $requestId = null,
         #[Cookie('session')]
         public string $session = '',
+        // described by the security of the operation, not as a parameter
+        #[Header('Authorization')]
+        public ?string $authorization = null,
+        // a header named by digits stays its name
+        #[Header, A\From('7')]
+        public ?string $seven = null,
     ) {}
 }

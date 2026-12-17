@@ -33,6 +33,7 @@ use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractSchema;
 use EugeneErg\OpenApi\Components\Schemas\Object\Properties;
 use EugeneErg\OpenApi\Components\Schemas\Object\Property;
 use EugeneErg\OpenApi\Components\Schemas\Object\Schema as ObjectSchema;
+use EugeneErg\OpenApi\Components\Schemas\String\Schema as StringSchema;
 use EugeneErg\OpenApi\Components\Schemas\Untyped\Schema as UntypedSchema;
 use EugeneErg\OpenApi\Components\Schemas\Untyped\Schemas;
 use EugeneErg\OpenApi\Components\SecuritySchemes\AbstractSecurityScheme;
@@ -67,6 +68,9 @@ use ReflectionProperty;
  */
 final readonly class OperationBuilder
 {
+    /** The headers the specification says a parameter does not describe: the content and the security do. */
+    private const array DESCRIBED_ELSEWHERE = ['accept' => 'accept', 'content-type' => 'content-type', 'authorization' => 'authorization'];
+
     /** Short words for the statuses routes declare most; another status is described by its number. */
     private const array REASONS = [
         200 => 'OK',
@@ -98,12 +102,7 @@ final readonly class OperationBuilder
 
     public function build(RouteDescription $route, ?string $id): Operation
     {
-        $parameters = null;
-        $body = null;
-
-        if ($route->request !== null) {
-            [$parameters, $body] = $this->request($route->request, $route->consumes);
-        }
+        [$parameters, $body] = $this->request($route);
 
         return new Operation(
             responses: $this->responses($route, $body !== null),
@@ -133,71 +132,86 @@ final readonly class OperationBuilder
     }
 
     /**
-     * @param class-string $class
-     * @param list<string> $consumes
-     *
      * @return array{?Parameters, ?RequestBody}
      */
-    private function request(string $class, array $consumes): array
+    private function request(RouteDescription $route): array
     {
-        $schema = $this->registry->schemaOf($class);
-        $properties = $schema instanceof ObjectSchema ? $schema->properties->items : [];
-
         $paths = [];
         $queries = [];
         $headers = [];
         $cookies = [];
-        $body = [];
-        $whole = null;
+        $requestBody = null;
+        $class = $route->request;
 
-        foreach (Fields::of($class) as [$key, $member]) {
-            // a field the schema does not describe is any value
-            $property = $properties[$key] ?? new Property(new UntypedSchema());
-            $location = self::location($member);
+        if ($class !== null) {
+            $schema = $this->registry->schemaOf($class);
+            $properties = $schema instanceof ObjectSchema ? $schema->properties->items : [];
+            $body = [];
+            $whole = null;
 
-            $name = $location === null ? $key : $location->name ?? $key;
+            foreach (Fields::of($class) as [$key, $member]) {
+                // a field the schema does not describe is any value
+                $property = $properties[$key] ?? new Property(new UntypedSchema());
+                $location = self::location($member);
 
-            if ($location instanceof Path) {
-                $paths[$name] = new PathParameter(
-                    schema: $property->schema,
-                    explode: $location->explode,
-                    style: PathStyle::from($location->style->value),
-                );
-            } elseif ($location instanceof Query) {
-                $queries[$name] = new QueryParameter(
-                    schema: $property->schema,
-                    explode: $location->explode,
-                    required: $property->required,
-                    style: QueryStyle::from($location->style->value),
-                );
-            } elseif ($location instanceof Header) {
-                $headers[$name] = new HeaderParameter(
-                    schema: $property->schema,
-                    explode: $location->explode,
-                    required: $property->required,
-                );
-            } elseif ($location instanceof Cookie) {
-                $cookies[$name] = new CookieParameter(
-                    schema: $property->schema,
-                    explode: $location->explode,
-                    required: $property->required,
-                    style: CookieStyle::from($location->style->value),
-                );
-            } elseif ($member->getAttributes(Body::class) !== []) {
-                $whole = $property;
-            } else {
-                $body[$key] = $property;
+                $name = $location === null ? $key : $location->name ?? $key;
+
+                if ($location instanceof Path) {
+                    $paths[$name] = new PathParameter(
+                        schema: $property->schema,
+                        explode: $location->explode,
+                        style: PathStyle::from($location->style->value),
+                    );
+                } elseif ($location instanceof Query) {
+                    $queries[$name] = new QueryParameter(
+                        schema: $property->schema,
+                        explode: $location->explode,
+                        required: $property->required,
+                        style: QueryStyle::from($location->style->value),
+                    );
+                } elseif ($location instanceof Header && isset(self::DESCRIBED_ELSEWHERE[strtolower((string) $name)])) {
+                    // the specification describes these by the content and the security of the operation
+                    continue;
+                } elseif ($location instanceof Header) {
+                    $headers[$name] = new HeaderParameter(
+                        schema: $property->schema,
+                        explode: $location->explode,
+                        required: $property->required,
+                    );
+                } elseif ($location instanceof Cookie) {
+                    $cookies[$name] = new CookieParameter(
+                        schema: $property->schema,
+                        explode: $location->explode,
+                        required: $property->required,
+                        style: CookieStyle::from($location->style->value),
+                    );
+                } elseif ($member->getAttributes(Body::class) !== []) {
+                    $whole = $property;
+                } else {
+                    $body[$key] = $property;
+                }
             }
+
+            $requestBody = $this->body($schema, \count($body) === \count(Fields::of($class)), $whole, $body, $route->consumes);
+        }
+
+        // a variable of the path the request class does not describe is a string, of the pattern it requires
+        preg_match_all('{\{([^{}/]+)\}}', $route->path, $matches);
+
+        foreach ($matches[1] as $variable) {
+            $paths[$variable] ??= new PathParameter(schema: new StringSchema(
+                pattern: isset($route->requirements[$variable]) ? '^(?:' . $route->requirements[$variable] . ')$' : null,
+            ));
         }
 
         return [
             [...$paths, ...$queries, ...$headers, ...$cookies] === [] ? null : new Parameters(
-                headers: new Headers(...$headers),
-                cookies: new Cookies(...$cookies),
-                paths: new Paths(...$paths),
-                queries: new Queries(...$queries),
+                headers: Headers::fromArray($headers),
+                cookies: Cookies::fromArray($cookies),
+                paths: Paths::fromArray($paths),
+                queries: Queries::fromArray($queries),
             ),
-            $this->body($schema, \count($body) === \count(Fields::of($class)), $whole, $body, $consumes),
+            $requestBody,
         ];
     }
 
@@ -217,7 +231,7 @@ final readonly class OperationBuilder
             // the class itself when all of it is the body, so the body refers to its component
             $bodySchema = $all
                 ? $schema
-                : new ObjectSchema(properties: new Properties(...$fields));
+                : new ObjectSchema(properties: Properties::fromArray($fields));
             $required = array_filter($fields, static fn(Property $field): bool => $field->required) !== [];
         }
 
@@ -274,7 +288,7 @@ final readonly class OperationBuilder
 
         // what the route may give without declaring it, unless it declares the status itself
         $responses += array_filter([
-            400 => $hasBody ? $this->errors->badRequest : null,
+            400 => $hasBody ? $this->errors->badRequest($route->errors) : null,
             401 => $route->access !== null ? $this->errors->unauthorized : null,
             403 => $route->access?->canForbid() === true ? $this->errors->forbidden : null,
             422 => $route->request !== null ? $this->errors->validationFailed($route->errors) : null,
