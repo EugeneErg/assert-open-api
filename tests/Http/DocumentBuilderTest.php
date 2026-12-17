@@ -15,6 +15,7 @@ use EugeneErg\AssertOpenApi\Http\Requirement;
 use EugeneErg\AssertOpenApi\Http\ResponseDescription;
 use EugeneErg\AssertOpenApi\Http\RouteDescription;
 use EugeneErg\AssertOpenApi\SchemaBuilder;
+use EugeneErg\AssertOpenApi\SchemaName;
 use EugeneErg\AssertOpenApi\SchemaRegistry;
 use EugeneErg\AssertOpenApi\Scope;
 use EugeneErg\AssertOpenApi\Shape;
@@ -65,6 +66,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(Access::class)]
 #[UsesClass(Requirement::class)]
 #[UsesClass(SchemaRegistry::class)]
+#[UsesClass(SchemaName::class)]
 #[UsesClass(Collector::class)]
 #[UsesClass(SchemaBuilder::class)]
 #[UsesClass(Scope::class)]
