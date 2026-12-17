@@ -68,6 +68,7 @@
             },
             "delete": {
                 "operationId": "legacyDelete",
+                "summery": "A field the specification has not.",
                 "parameters": [
                     {
                         "name": "X-Tenant",

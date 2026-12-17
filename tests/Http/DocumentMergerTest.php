@@ -75,7 +75,7 @@ final class DocumentMergerTest extends TestCase
         $merged = self::merge(self::routes(), [
             'openapi' => '3.1.1',
             'info' => ['title' => 'Legacy', 'version' => '1'],
-            'servers' => [['url' => 'https://legacy.example.com'], ['url' => 'https://shop.example.com']],
+            'servers' => [['url' => 'https://legacy.example.com'], ['url' => 'https://shop.example.com', 'description' => 'The old shop.']],
             'security' => [['key' => []]],
             'tags' => [['name' => 'Orders', 'description' => 'The orders.'], ['name' => 'Users']],
             'paths' => [
@@ -92,6 +92,7 @@ final class DocumentMergerTest extends TestCase
                     ],
                     'delete' => [
                         'operationId' => 'legacyDelete',
+                        'summery' => 'A field the specification has not.',
                         'parameters' => [['name' => 'order', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
                         'servers' => [['url' => 'https://delete.example.com']],
                         'responses' => ['204' => ['description' => 'Gone.']],
@@ -202,10 +203,15 @@ final class DocumentMergerTest extends TestCase
             'parameters' => [
                 ['$ref' => '#/components/parameters/Order'],
                 ['name' => 'X-Tenant', 'in' => 'header', 'schema' => ['type' => 'string']],
+                ['name' => 'X-Trace', 'in' => 'header', 'schema' => ['type' => 'string']],
+                ['name' => 'If-Match', 'in' => 'query', 'schema' => ['type' => 'string']],
             ],
             'get' => ['responses' => ['200' => ['description' => 'Old.']]],
             'put' => [
-                'parameters' => [['name' => 'order', 'in' => 'path', 'required' => true, 'description' => 'Own.', 'schema' => ['type' => 'integer']]],
+                'parameters' => [
+                    ['name' => 'order', 'in' => 'path', 'required' => true, 'description' => 'Own.', 'schema' => ['type' => 'integer']],
+                    ['name' => 'If-Match', 'in' => 'header', 'schema' => ['type' => 'string']],
+                ],
                 'responses' => ['200' => ['description' => 'Put.']],
             ],
             'patch' => [
@@ -228,11 +234,16 @@ final class DocumentMergerTest extends TestCase
         self::assertEquals([(object) ['url' => 'https://orders.example.com']], self::at($put, 'servers'));
         self::assertEquals([
             (object) ['name' => 'X-Tenant', 'in' => 'header', 'schema' => (object) ['type' => 'string']],
+            (object) ['name' => 'X-Trace', 'in' => 'header', 'schema' => (object) ['type' => 'string']],
+            (object) ['name' => 'If-Match', 'in' => 'query', 'schema' => (object) ['type' => 'string']],
             (object) ['name' => 'order', 'in' => 'path', 'required' => true, 'description' => 'Own.', 'schema' => (object) ['type' => 'integer']],
+            (object) ['name' => 'If-Match', 'in' => 'header', 'schema' => (object) ['type' => 'string']],
         ], self::at($put, 'parameters'));
         self::assertEquals([(object) ['url' => 'https://patch.example.com']], self::at($patch, 'servers'));
         self::assertEquals([
             (object) ['$ref' => '#/components/parameters/Order'],
+            (object) ['name' => 'X-Trace', 'in' => 'header', 'schema' => (object) ['type' => 'string']],
+            (object) ['name' => 'If-Match', 'in' => 'query', 'schema' => (object) ['type' => 'string']],
             (object) ['$ref' => '#/components/parameters/Tenant'],
         ], self::at($patch, 'parameters'));
         self::assertNotNull(self::at($merged->document, 'components', 'parameters', 'Order'));
@@ -359,25 +370,123 @@ final class DocumentMergerTest extends TestCase
                 'responses' => ['200' => [
                     'description' => 'Old.',
                     'content' => ['application/json' => ['schema' => [
-                        'oneOf' => [['$ref' => '#/components/schemas/Gone']],
+                        'oneOf' => [['$ref' => '#/components/schemas/Gone'], ['$ref' => '#/components/schemas/Missing']],
                         'discriminator' => ['propertyName' => 'kind', 'mapping' => ['cat' => 'Cat']],
                     ]]],
                 ]],
+                'parameters' => [['$ref' => '#/components/parameters/a~1b~0c']],
             ]]],
             [
                 'schemas' => [
-                    'Gone' => ['type' => 'object', 'properties' => ['kind' => ['type' => 'string']]],
+                    'Gone' => ['type' => 'object', 'properties' => ['kind' => ['type' => 'string'], 'next' => ['$ref' => '#/components/schemas/Next']]],
                     'Cat' => ['type' => 'object', 'properties' => ['kind' => ['type' => 'string']]],
+                    'Next' => ['type' => 'object', 'properties' => ['back' => ['$ref' => '#/components/schemas/Gone']]],
                 ],
+                'parameters' => ['a/b~c' => ['name' => 'q', 'in' => 'query', 'schema' => ['type' => 'string']]],
                 'securitySchemes' => ['key' => ['type' => 'apiKey', 'name' => 'X-Key', 'in' => 'header']],
             ],
         ));
 
         self::assertSame(
-            ['GET /orders/{order}', 'components.securitySchemes.key', 'components.schemas.Gone', 'components.schemas.Cat'],
+            [
+                'GET /orders/{order}',
+                'components.securitySchemes.key',
+                'components.schemas.Cat',
+                'components.schemas.Gone',
+                'components.schemas.Next',
+                'components.parameters.a/b~c',
+            ],
             $merged->replaced,
         );
         self::assertNull(self::at($merged->document, 'components', 'securitySchemes', 'key'));
+    }
+
+    /**
+     * What a component no operation names needs stays, though a replaced operation needed it too.
+     *
+     * @throws JsonException
+     * @throws MergeException
+     */
+    public function testKeepsWhatAComponentNothingNamesNeeds(): void
+    {
+        $merged = self::merge(self::routes(), self::base(
+            ['/orders/{order}' => ['get' => ['responses' => ['200' => self::json('Shared')]]]],
+            ['schemas' => [
+                'Shared' => ['type' => 'object'],
+                'Orphan' => ['type' => 'object', 'properties' => ['shared' => ['$ref' => '#/components/schemas/Shared']]],
+            ]],
+        ));
+
+        self::assertSame(['GET /orders/{order}'], $merged->replaced);
+        self::assertNotNull(self::at($merged->document, 'components', 'schemas', 'Shared'));
+    }
+
+    /**
+     * Servers and tags left empty are left out.
+     *
+     * @throws JsonException
+     * @throws MergeException
+     */
+    public function testLeavesOutWhatIsLeftEmpty(): void
+    {
+        $base = self::base(['/health' => ['get' => ['responses' => ['200' => self::json('Gone')]]]], [
+            'schemas' => ['Gone' => ['type' => 'object']],
+        ]);
+        $base['servers'] = [];
+        $base['tags'] = [];
+
+        $merged = (new DocumentMerger())->merge(
+            (new DocumentBuilder(new Info('Shop', '2')))->build([new RouteDescription('/health', ['get'], 'health')]),
+            json_encode($base, JSON_THROW_ON_ERROR),
+            new JsonDecoder(),
+        );
+
+        self::assertSame(['openapi', 'info', 'paths', 'components'], self::keys($merged->document));
+        self::assertSame(['GET /health', 'components.schemas.Gone'], $merged->replaced);
+    }
+
+    /**
+     * An operation of the routes the base has not at its path joins the ones the base keeps there.
+     *
+     * @throws JsonException
+     * @throws MergeException
+     */
+    public function testAddsAnOperationToAPathOfTheBase(): void
+    {
+        $merged = self::merge(self::routes(), self::base(['/orders/{order}' => ['delete' => [
+            'parameters' => [['name' => 'order', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']]],
+            'responses' => ['204' => ['description' => 'Gone.']],
+        ]]]));
+
+        self::assertSame(['delete', 'get'], self::keys($merged->document, 'paths', '/orders/{order}'));
+        self::assertSame([], $merged->replaced);
+    }
+
+    /**
+     * Components equal but for the order of their fields, at any depth, are one component.
+     *
+     * @throws JsonException
+     * @throws MergeException
+     */
+    public function testComparesComponentsWhateverTheOrderOfTheirFields(): void
+    {
+        $ours = (new JsonDecoder())->decode((new JsonEncoder())->encode(self::merge(self::routes(), self::base([]))->document));
+        $reversed = static function (mixed $value) use (&$reversed): mixed {
+            if ($value instanceof stdClass) {
+                return (object) array_reverse(array_map($reversed, get_object_vars($value)), true);
+            }
+
+            return \is_array($value) ? array_map($reversed, $value) : $value;
+        };
+
+        $merged = (new DocumentMerger())->merge(self::routes(), json_encode([
+            'openapi' => '3.1.0',
+            'info' => ['title' => 'Legacy', 'version' => '1'],
+            'paths' => ['/users' => ['get' => ['responses' => ['422' => ['$ref' => '#/components/responses/ValidationFailed']]]]],
+            'components' => $reversed($ours->components),
+        ], JSON_THROW_ON_ERROR), new JsonDecoder());
+
+        self::assertNotNull(self::at($merged->document, 'components', 'responses', 'ValidationFailed'));
     }
 
     /**
@@ -443,6 +552,26 @@ final class DocumentMergerTest extends TestCase
             . 'route, or move that operation too.',
         ];
 
+        yield 'an operationId the base keeps beside an operation it gives up' => [
+            self::base(['/orders/{order}' => [
+                'get' => ['responses' => ['200' => ['description' => 'Old.']]],
+                'delete' => [
+                    'operationId' => 'health',
+                    'parameters' => [['name' => 'order', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']]],
+                    'responses' => ['204' => ['description' => 'Gone.']],
+                ],
+            ]]),
+            'The operationId "health" is also of DELETE /orders/{order}',
+        ];
+
+        yield 'a schema of the routes beside a response of the base of a name of digits' => [
+            self::base(
+                ['/users' => ['get' => ['responses' => ['400' => ['$ref' => '#/components/responses/400']]]]],
+                ['responses' => ['400' => ['description' => 'Bad.']], 'schemas' => ['Problem' => ['type' => 'object']]],
+            ),
+            'components.schemas.Problem: The base keeps another schemas "Problem", and the routes bring their own',
+        ];
+
         yield 'an operationId of a callback the base keeps' => [
             self::base(['/hooks' => ['post' => [
                 'callbacks' => ['done' => ['{$url}' => ['post' => [
@@ -462,6 +591,14 @@ final class DocumentMergerTest extends TestCase
             'components.schemas.OrderView: The base keeps another schemas "OrderView" for GET /users, GET /admins, and '
             . 'the routes bring their own from ' . OrderView::class . ': name it otherwise with #[SchemaName] on '
             . OrderView::class . ', or move those operations too.',
+        ];
+
+        yield 'a schema a webhook of the base needs' => [
+            [
+                ...self::base([], ['schemas' => ['OrderView' => ['type' => 'object', 'properties' => ['legacy' => ['type' => 'string']]]]]),
+                'webhooks' => ['ordered' => ['post' => ['responses' => ['200' => self::json('OrderView')]]]],
+            ],
+            'The base keeps another schemas "OrderView" for webhooks, and',
         ];
 
         yield 'a schema nothing of the base names' => [

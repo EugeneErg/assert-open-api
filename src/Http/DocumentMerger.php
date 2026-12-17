@@ -8,10 +8,9 @@ use EugeneErg\OpenApi\Builder;
 use EugeneErg\OpenApi\Exceptions\OpenapiExceptionInterface;
 use EugeneErg\OpenApi\Reader;
 use EugeneErg\OpenApi\Serialization\DecoderInterface;
-use EugeneErg\OpenApi\Serialization\JsonEncoder;
 use EugeneErg\OpenApi\Version;
-use JsonException;
 use stdClass;
+use Override;
 
 /**
  * The document of the routes laid into an older document of the same API — one another generator writes, or a
@@ -57,13 +56,12 @@ final readonly class DocumentMerger
 
         $replaced = [];
         $warnings = [];
+
+        /** @var array<string, array<int|string, int|string>> $before what the operations of the base needed */
         $before = [];
+        self::reach($tree->paths ?? null, $tree, $before);
 
-        // what the base needed before: its operations, its webhooks
-        self::reach(self::object($tree->paths ?? null), $tree, $before);
-        self::reach($tree->webhooks ?? null, $tree, $before);
-
-        /** @var list<mixed> $roots what of the base stays */
+        /** @var list<mixed> $roots what of the base stays: its webhooks, the operations it keeps */
         $roots = [$tree->webhooks ?? null];
 
         /** @var array<string, string> $operations the operationIds the base keeps, with where */
@@ -73,31 +71,23 @@ final readonly class DocumentMerger
         $kept = [];
         $paths = self::paths($tree, self::object($ours->paths ?? null), $replaced, $warnings, $roots, $operations, $kept);
         $kept['webhooks'] = self::object($tree->webhooks ?? null);
-
-        // a component nothing needed is kept as it is, and so is what it needs
-        foreach (get_object_vars(self::object($tree->components ?? null)) as $kind => $items) {
-            foreach (array_keys(get_object_vars(self::object($items))) as $name) {
-                if (!isset($before[$kind . '/' . $name])) {
-                    $roots[] = self::object($items)->{$name};
-                }
-            }
-        }
-
-        $after = [];
-        self::reach($roots, $tree, $after);
         $components = self::object($tree->components ?? null);
 
-        foreach (array_keys(array_diff_key($before, $after)) as $id) {
-            [$kind, $name] = explode('/', $id, 2) + ['', ''];
-            unset(self::object($components->{$kind} ?? null)->{$name});
-            $replaced[] = 'components.' . $kind . '.' . $name;
+        // a component no operation needed is kept as it is, and so is what it needs
+        foreach (get_object_vars($components) as $kind => $items) {
+            $roots[] = array_diff_key(get_object_vars(self::object($items)), $before[$kind] ?? []);
         }
 
-        // a kind of component whose every one is gone is gone too
-        $components = (object) array_filter(
-            get_object_vars($components),
-            static fn(mixed $items): bool => get_object_vars(self::object($items)) !== [],
-        );
+        /** @var array<string, array<int|string, int|string>> $after */
+        $after = [];
+        self::reach($roots, $tree, $after);
+
+        foreach ($before as $kind => $names) {
+            foreach (array_diff_key($names, $after[$kind] ?? []) as $name) {
+                unset(self::object($components->{$kind})->{$name});
+                $replaced[] = 'components.' . $kind . '.' . $name;
+            }
+        }
 
         self::assertOperationIds(self::object($ours->paths ?? null), $operations);
         self::mergeComponents($components, self::object($ours->components ?? null), $tree, $kept, $document);
@@ -183,15 +173,19 @@ final readonly class DocumentMerger
     ): stdClass {
         $byTemplate = [];
 
-        foreach (array_keys(get_object_vars($ours)) as $key) {
-            $byTemplate[self::template((string) $key)] = (string) $key;
+        /** @var array<string, mixed> $rest the paths of the routes, each beginning with a slash */
+        $rest = get_object_vars($ours);
+
+        foreach (array_keys($rest) as $key) {
+            $byTemplate[self::template($key)] = $key;
         }
 
         $result = new stdClass();
-        $taken = [];
 
-        foreach (get_object_vars(self::object($tree->paths ?? null)) as $key => $item) {
-            $key = (string) $key;
+        /** @var array<string, mixed> $base */
+        $base = get_object_vars(self::object($tree->paths ?? null));
+
+        foreach ($base as $key => $item) {
             $ourKey = $byTemplate[self::template($key)] ?? null;
             $item = self::object($item);
 
@@ -203,7 +197,7 @@ final readonly class DocumentMerger
                 continue;
             }
 
-            $taken[$ourKey] = true;
+            unset($rest[$ourKey]);
             $ourItem = self::object($ours->{$ourKey});
             $methods = [];
 
@@ -234,10 +228,8 @@ final readonly class DocumentMerger
             self::collectOperations($joined, $key, $operations, $kept, $methods);
         }
 
-        foreach (get_object_vars($ours) as $key => $item) {
-            if (!isset($taken[$key])) {
-                $result->{$key} = $item;
-            }
+        foreach ($rest as $key => $item) {
+            $result->{$key} = $item;
         }
 
         return $result;
@@ -259,7 +251,10 @@ final readonly class DocumentMerger
         stdClass $tree,
         array &$warnings,
     ): stdClass {
-        $names = array_combine(self::variables($ourKey), self::variables($key));
+        $names = array_combine(
+            array_map(static fn(string $name): string => serialize(['path', $name]), self::variables($ourKey)),
+            self::variables($key),
+        );
 
         if ($ourKey !== $key) {
             $warnings[] = \sprintf(
@@ -274,21 +269,14 @@ final readonly class DocumentMerger
         $result = new stdClass();
 
         foreach (get_object_vars($item) as $field => $value) {
-            if ($field === 'parameters' || $field === 'servers') {
-                continue;
-            }
-
-            if (isset($ourItem->{$field})) {
-                $result->{$field} = self::renamed(self::object($ourItem->{$field}), $names);
-            } elseif (isset(array_flip($kept)[$field])) {
-                $result->{$field} = self::pushedDown(self::object($value), $item, $tree);
-            } else {
-                $result->{$field} = $value;
+            if ($field !== 'parameters' && $field !== 'servers') {
+                $result->{$field} = isset(array_flip($kept)[$field]) ? self::pushedDown(self::object($value), $item, $tree) : $value;
             }
         }
 
+        // in the place of the operation of the base they replace, or after the others
         foreach (self::METHODS as $method) {
-            if (isset($ourItem->{$method}) && !isset($result->{$method})) {
+            if (isset($ourItem->{$method})) {
                 $result->{$method} = self::renamed(self::object($ourItem->{$method}), $names);
             }
         }
@@ -306,16 +294,11 @@ final readonly class DocumentMerger
 
         if ($shared !== []) {
             $own = \is_array($operation->parameters ?? null) ? $operation->parameters : [];
-            $names = [];
-
-            foreach ($own as $parameter) {
-                $names[self::parameterKey($parameter, $tree)] = true;
-            }
-
-            $operation->parameters = [...array_values(array_filter(
+            $names = array_flip(array_map(static fn(mixed $parameter): string => self::parameterKey($parameter, $tree), $own));
+            $operation->parameters = [...array_filter(
                 $shared,
                 static fn(mixed $parameter): bool => !isset($names[self::parameterKey($parameter, $tree)]),
-            )), ...$own];
+            ), ...$own];
         }
 
         if (isset($item->servers) && !isset($operation->servers)) {
@@ -343,7 +326,7 @@ final readonly class DocumentMerger
     /**
      * An operation of the routes whose parameters of the path are named as the base names its variables.
      *
-     * @param array<string, string> $names
+     * @param array<string, string> $names the names of the base, by `serialize(['path', name of the routes])`
      */
     private static function renamed(stdClass $operation, array $names): stdClass
     {
@@ -351,9 +334,10 @@ final readonly class DocumentMerger
 
         foreach (\is_array($operation->parameters ?? null) ? $operation->parameters : [] as $parameter) {
             $parameter = self::object($parameter);
+            $key = serialize([$parameter->in, $parameter->name]);
 
-            if (($parameter->in ?? null) === 'path' && \is_string($parameter->name ?? null)) {
-                $parameter->name = $names[$parameter->name] ?? $parameter->name;
+            if (isset($names[$key])) {
+                $parameter->name = $names[$key];
             }
         }
 
@@ -389,18 +373,16 @@ final readonly class DocumentMerger
      */
     private static function operationIds(mixed $node, string $where, array &$operations): void
     {
-        if ($node instanceof stdClass) {
-            if (\is_string($node->operationId ?? null) && isset($node->responses)) {
-                $operations[$node->operationId] ??= $where;
-            }
+        if (!$node instanceof stdClass) {
+            return;
+        }
 
-            foreach (get_object_vars($node) as $value) {
-                self::operationIds($value, $where, $operations);
-            }
-        } elseif (\is_array($node)) {
-            foreach ($node as $value) {
-                self::operationIds($value, $where, $operations);
-            }
+        if (\is_string($node->operationId ?? null) && isset($node->responses)) {
+            $operations[$node->operationId] = $where;
+        }
+
+        foreach (get_object_vars($node) as $value) {
+            self::operationIds($value, $where, $operations);
         }
     }
 
@@ -442,13 +424,10 @@ final readonly class DocumentMerger
         Document $document,
     ): void {
         foreach (get_object_vars($ours) as $kind => $items) {
-            $kind = (string) $kind;
             $target = self::object($components->{$kind} ?? null);
             $components->{$kind} = $target;
 
             foreach (get_object_vars(self::object($items)) as $name => $value) {
-                $name = (string) $name;
-
                 if (!isset($target->{$name})) {
                     $target->{$name} = $value;
                 } elseif (self::canonical($target->{$name}) !== self::canonical($value)) {
@@ -466,7 +445,7 @@ final readonly class DocumentMerger
      *
      * @param array<string, stdClass> $kept
      */
-    private static function conflict(string $kind, string $name, stdClass $tree, array $kept, Document $document): string
+    private static function conflict(int|string $kind, int|string $name, stdClass $tree, array $kept, Document $document): string
     {
         $holders = [];
 
@@ -474,7 +453,7 @@ final readonly class DocumentMerger
             $seen = [];
             self::reach($operation, $tree, $seen);
 
-            if (isset($seen[$kind . '/' . $name])) {
+            if (isset($seen[$kind][$name])) {
                 $holders[] = $where;
             }
         }
@@ -495,85 +474,60 @@ final readonly class DocumentMerger
 
     /**
      * The document: the version and info of the routes, the rest of the base in its order.
-     *
-     * @throws MergeException
      */
     private static function root(stdClass $ours, stdClass $tree, stdClass $paths, stdClass $components): stdClass
     {
-        $root = new stdClass();
-        $root->openapi = $ours->openapi;
-        $root->info = $ours->info;
+        $root = ['openapi' => $ours->openapi, 'info' => $ours->info] + get_object_vars($tree);
+
+        // the global security of the base went into its operations
+        unset($root['security']);
+
         $merged = [
-            'servers' => self::servers($ours, $tree),
+            'servers' => self::joinedList($ours->servers ?? null, $tree->servers ?? null, 'url'),
             'paths' => $paths,
-            'components' => $components,
-            'tags' => self::tags($ours, $tree),
+            'components' => (object) array_filter(
+                get_object_vars($components),
+                static fn(mixed $items): bool => (array) $items !== [],
+            ),
+            'tags' => self::joinedList($tree->tags ?? null, $ours->tags ?? null, 'name'),
         ];
 
-        foreach (get_object_vars($tree) as $field => $value) {
-            // the global security of the base went into its operations
-            if ($field !== 'openapi' && $field !== 'info' && $field !== 'security') {
-                $root->{$field} = \array_key_exists($field, $merged) ? $merged[$field] : $value;
-            }
-        }
-
         foreach ($merged as $field => $value) {
-            if (!isset($root->{$field}) && ($value instanceof stdClass ? get_object_vars($value) !== [] : $value !== [])) {
-                $root->{$field} = $value;
-            }
+            $root[$field] = $value;
         }
 
+        // the routes always bring components: the Problem
         foreach (['servers', 'tags'] as $field) {
-            if (($root->{$field} ?? null) === []) {
-                unset($root->{$field});
+            if ((array) $merged[$field] === []) {
+                unset($root[$field]);
             }
         }
 
-        return $root;
+        return (object) $root;
     }
 
     /**
+     * Two lists of servers or of tags: the first of each url or name.
+     *
      * @return list<mixed>
      */
-    private static function servers(stdClass $ours, stdClass $tree): array
+    private static function joinedList(mixed $first, mixed $second, string $key): array
     {
-        $result = \is_array($ours->servers ?? null) ? $ours->servers : [];
-        $urls = [];
+        $result = [];
 
-        foreach ($result as $server) {
-            $urls[serialize(self::object($server)->url ?? null)] = true;
-        }
-
-        foreach (\is_array($tree->servers ?? null) ? $tree->servers : [] as $server) {
-            if (!isset($urls[serialize(self::object($server)->url ?? null)])) {
-                $result[] = $server;
-            }
+        foreach ([...self::items($first), ...self::items($second)] as $item) {
+            $result[serialize(self::object($item)->{$key} ?? null)] ??= $item;
         }
 
         return array_values($result);
     }
 
     /**
-     * The tags of the base, then those of the routes it has not: a tag of the routes has its name alone.
-     *
-     * @return list<mixed>
+     * @return array<mixed>
      */
-    private static function tags(stdClass $ours, stdClass $tree): array
+    private static function items(mixed $value): array
     {
-        $result = \is_array($tree->tags ?? null) ? array_values($tree->tags) : [];
-        $names = [];
-
-        foreach ($result as $tag) {
-            $names[serialize(self::object($tag)->name ?? null)] = true;
-        }
-
-        foreach (\is_array($ours->tags ?? null) ? $ours->tags : [] as $tag) {
-            if (!isset($names[serialize(self::object($tag)->name ?? null)])) {
-                $result[] = $tag;
-            }
-        }
-
-        return $result;
+        return \is_array($value) ? $value : [];
     }
 
     /**
@@ -583,9 +537,19 @@ final readonly class DocumentMerger
      */
     private static function validated(stdClass $root): stdClass
     {
+        $decoder = new readonly class (self::object(self::copy($root))) implements DecoderInterface {
+            public function __construct(private stdClass $root) {}
+
+            #[Override]
+            public function decode(string $content): stdClass
+            {
+                return $this->root;
+            }
+        };
+
         try {
-            Reader::read((new JsonEncoder())->encode($root), strict: false);
-        } catch (JsonException|OpenapiExceptionInterface $exception) {
+            Reader::read('', $decoder, strict: false);
+        } catch (OpenapiExceptionInterface $exception) {
             throw new MergeException('merged document', $exception->getMessage());
         }
 
@@ -596,63 +560,67 @@ final readonly class DocumentMerger
      * Marks every component a node needs: by `$ref`, by the name of a security scheme in a requirement, by a schema
      * of a discriminator mapping — and what those need in turn.
      *
-     * @param array<string, true> $seen
+     * @param array<string, array<int|string, int|string>> $seen
      */
     private static function reach(mixed $node, stdClass $tree, array &$seen): void
     {
-        if (\is_array($node)) {
-            foreach ($node as $value) {
-                self::reach($value, $tree, $seen);
-            }
-
-            return;
+        if ($node instanceof stdClass) {
+            self::mark($node, $tree, $seen);
+            $node = get_object_vars($node);
         }
 
-        if (!$node instanceof stdClass) {
-            return;
-        }
-
-        foreach (get_object_vars($node) as $key => $value) {
-            if ($key === '$ref' && \is_string($value)) {
-                self::visit($value, $tree, $seen);
-            } elseif ($key === 'security' && \is_array($value)) {
-                foreach ($value as $requirement) {
-                    foreach (array_keys(get_object_vars(self::object($requirement))) as $scheme) {
-                        self::visit('#/components/securitySchemes/' . self::escape((string) $scheme), $tree, $seen);
-                    }
-                }
-            } elseif ($key === 'discriminator') {
-                $discriminator = self::object($value);
-
-                foreach ([...array_values(get_object_vars(self::object($discriminator->mapping ?? null))), $discriminator->defaultMapping ?? null] as $target) {
-                    if (\is_string($target)) {
-                        self::visit(str_contains($target, '#') ? $target : '#/components/schemas/' . self::escape($target), $tree, $seen);
-                    }
-                }
-            }
-
+        foreach (\is_array($node) ? $node : [] as $value) {
             self::reach($value, $tree, $seen);
         }
     }
 
     /**
-     * @param array<string, true> $seen
+     * @param array<string, array<int|string, int|string>> $seen
      */
-    private static function visit(string $ref, stdClass $tree, array &$seen): void
+    private static function mark(stdClass $node, stdClass $tree, array &$seen): void
     {
-        if (preg_match('{^#/components/([^/]+)/([^/]+)}', $ref, $match) !== 1) {
+        if (\is_string($node->{'$ref'} ?? null)) {
+            self::refer($node->{'$ref'}, $tree, $seen);
+        }
+
+        foreach (self::items($node->security ?? null) as $requirement) {
+            foreach (array_keys(get_object_vars(self::object($requirement))) as $scheme) {
+                self::visit('securitySchemes', $scheme, $tree, $seen);
+            }
+        }
+
+        $discriminator = self::object($node->discriminator ?? null);
+
+        foreach ([...get_object_vars(self::object($discriminator->mapping ?? null)), $discriminator->defaultMapping ?? null] as $target) {
+            if (\is_string($target)) {
+                str_contains($target, '#') ? self::refer($target, $tree, $seen) : self::visit('schemas', $target, $tree, $seen);
+            }
+        }
+    }
+
+    /**
+     * @param array<string, array<int|string, int|string>> $seen
+     */
+    private static function refer(string $ref, stdClass $tree, array &$seen): void
+    {
+        if (preg_match('{^#/components/([^/]+)/([^/]+)}', $ref, $match) === 1) {
+            self::visit($match[1], self::unescape($match[2]), $tree, $seen);
+        }
+    }
+
+    /**
+     * @param array<string, array<int|string, int|string>> $seen
+     */
+    private static function visit(string $kind, int|string $name, stdClass $tree, array &$seen): void
+    {
+        $items = self::object(self::object($tree->components ?? null)->{$kind} ?? null);
+
+        if (!isset($items->{$name}) || isset($seen[$kind][$name])) {
             return;
         }
 
-        $kind = self::unescape($match[1]);
-        $name = self::unescape($match[2]);
-
-        if (isset($seen[$kind . '/' . $name])) {
-            return;
-        }
-
-        $seen[$kind . '/' . $name] = true;
-        self::reach(self::object(self::object($tree->components ?? null)->{$kind} ?? null)->{$name} ?? null, $tree, $seen);
+        $seen[$kind][$name] = $name;
+        self::reach($items->{$name}, $tree, $seen);
     }
 
     private static function template(string $path): string
@@ -675,20 +643,17 @@ final readonly class DocumentMerger
         return serialize(self::sorted($value));
     }
 
+    /**
+     * The fields of every object in the order of their names; an object becomes an array.
+     */
     private static function sorted(mixed $value): mixed
     {
-        if (\is_array($value)) {
-            return array_map(self::sorted(...), $value);
+        if ($value instanceof stdClass) {
+            $value = get_object_vars($value);
+            ksort($value);
         }
 
-        if (!$value instanceof stdClass) {
-            return $value;
-        }
-
-        $fields = array_map(self::sorted(...), get_object_vars($value));
-        ksort($fields);
-
-        return (object) $fields;
+        return \is_array($value) ? array_map(self::sorted(...), $value) : $value;
     }
 
     private static function copy(mixed $value): mixed
@@ -699,11 +664,6 @@ final readonly class DocumentMerger
     private static function object(mixed $value): stdClass
     {
         return $value instanceof stdClass ? $value : new stdClass();
-    }
-
-    private static function escape(string $name): string
-    {
-        return str_replace(['~', '/'], ['~0', '~1'], $name);
     }
 
     private static function unescape(string $name): string
