@@ -40,7 +40,8 @@ final readonly class RouteDescription
      *                                                bridge. Responses of one status with bodies of different
      *                                                classes — a union of replies — are one response whose body
      *                                                is any of them (anyOf); the same response twice is refused
-     * @param null|Access               $access       null for a route open to anyone
+     * @param null|Access               $access       null for a route open to anyone: an adapter that cannot
+     *                                                tell the access of a route fails rather than guess
      * @param list<string>              $tags
      * @param null|string               $summary      what the operation does, in a line: the first line of the
      *                                                PHPDoc of the action
@@ -75,9 +76,13 @@ final readonly class RouteDescription
 
         $this->methods = self::methods($methods);
 
-        if ($summary === '' || $description === '') {
+        if ($summary === '') {
+            throw new InvalidArgumentException(\sprintf('Route "%s" has a summary or none, not an empty one.', $path));
+        }
+
+        if ($description === '') {
             throw new InvalidArgumentException(\sprintf(
-                'Route "%s" has a summary and a description or none, not empty ones.',
+                'Route "%s" has a description or none, not an empty one.',
                 $path,
             ));
         }
