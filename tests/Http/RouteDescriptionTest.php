@@ -309,7 +309,7 @@ final class RouteDescriptionTest extends TestCase
     public function testRefusesAnEmptySummary(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Route "/orders" has a summary and a description or none, not empty ones.');
+        $this->expectExceptionMessage('Route "/orders" has a summary or none, not an empty one.');
 
         new RouteDescription('/orders', ['get'], summary: '');
     }
@@ -317,7 +317,7 @@ final class RouteDescriptionTest extends TestCase
     public function testRefusesAnEmptyDescription(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Route "/orders" has a summary and a description or none, not empty ones.');
+        $this->expectExceptionMessage('Route "/orders" has a description or none, not an empty one.');
 
         new RouteDescription('/orders', ['get'], summary: 'Orders.', description: '');
     }
