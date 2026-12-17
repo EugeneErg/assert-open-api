@@ -498,7 +498,7 @@ final readonly class DocumentMerger
 
         // the routes always bring components: the Problem
         foreach (['servers', 'tags'] as $field) {
-            if ((array) $merged[$field] === []) {
+            if ($merged[$field] === []) {
                 unset($root[$field]);
             }
         }

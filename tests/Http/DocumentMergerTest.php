@@ -402,23 +402,29 @@ final class DocumentMergerTest extends TestCase
     }
 
     /**
-     * What a component no operation names needs stays, though a replaced operation needed it too.
+     * What a component no operation names needs stays, though a replaced operation needed it too; so does what a
+     * webhook needs.
      *
      * @throws JsonException
      * @throws MergeException
      */
     public function testKeepsWhatAComponentNothingNamesNeeds(): void
     {
-        $merged = self::merge(self::routes(), self::base(
-            ['/orders/{order}' => ['get' => ['responses' => ['200' => self::json('Shared')]]]],
-            ['schemas' => [
-                'Shared' => ['type' => 'object'],
-                'Orphan' => ['type' => 'object', 'properties' => ['shared' => ['$ref' => '#/components/schemas/Shared']]],
-            ]],
-        ));
+        $merged = self::merge(self::routes(), [
+            ...self::base(
+                ['/orders/{order}' => ['get' => ['responses' => ['200' => self::json('Shared'), '201' => self::json('Hooked')]]]],
+                ['schemas' => [
+                    'Shared' => ['type' => 'object'],
+                    'Orphan' => ['type' => 'object', 'properties' => ['shared' => ['$ref' => '#/components/schemas/Shared']]],
+                    'Hooked' => ['type' => 'object'],
+                ]],
+            ),
+            'webhooks' => ['ordered' => ['post' => ['responses' => ['200' => self::json('Hooked')]]]],
+        ]);
 
         self::assertSame(['GET /orders/{order}'], $merged->replaced);
         self::assertNotNull(self::at($merged->document, 'components', 'schemas', 'Shared'));
+        self::assertNotNull(self::at($merged->document, 'components', 'schemas', 'Hooked'));
     }
 
     /**
