@@ -1,0 +1,292 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Shop",
+        "version": "2"
+    },
+    "servers": [
+        {
+            "url": "https://shop.example.com"
+        },
+        {
+            "url": "https://api.example.com"
+        },
+        {
+            "url": "https://legacy.example.com"
+        }
+    ],
+    "tags": [
+        {
+            "name": "Orders",
+            "description": "The orders."
+        },
+        {
+            "name": "Users"
+        }
+    ],
+    "paths": {
+        "/orders/{order}": {
+            "summary": "An order.",
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationFailed"
+                    }
+                },
+                "operationId": "order_show",
+                "parameters": [
+                    {
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "name": "order",
+                        "in": "path"
+                    }
+                ],
+                "tags": [
+                    "Orders"
+                ],
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ]
+            },
+            "delete": {
+                "operationId": "legacyDelete",
+                "parameters": [
+                    {
+                        "name": "X-Tenant",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "order",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "servers": [
+                    {
+                        "url": "https://delete.example.com"
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Gone."
+                    }
+                },
+                "security": [
+                    {
+                        "key": []
+                    }
+                ]
+            }
+        },
+        "/users": {
+            "get": {
+                "operationId": "users",
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "A User.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/User"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/health": {
+            "get": {
+                "responses": {
+                    "default": {
+                        "description": "The responses of the route are not declared."
+                    }
+                },
+                "operationId": "health",
+                "security": []
+            }
+        }
+    },
+    "webhooks": {
+        "ordered": {
+            "post": {
+                "responses": {
+                    "200": {
+                        "description": "A Event.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Event"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "User": {
+                "type": "object",
+                "properties": {
+                    "pet": {
+                        "$ref": "#/components/schemas/Pet"
+                    }
+                }
+            },
+            "Pet": {
+                "type": "object"
+            },
+            "Event": {
+                "type": "object"
+            },
+            "Unused": {
+                "type": "object",
+                "properties": {
+                    "line": {
+                        "$ref": "#/components/schemas/Line"
+                    }
+                }
+            },
+            "Line": {
+                "type": "object"
+            },
+            "Problem": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "integer",
+                        "minimum": 100,
+                        "maximum": 599
+                    },
+                    "type": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    },
+                    "instance": {
+                        "type": "string"
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Error"
+                        }
+                    }
+                },
+                "required": [
+                    "title",
+                    "status"
+                ]
+            },
+            "Error": {
+                "type": "object",
+                "properties": {
+                    "in": {
+                        "type": "string",
+                        "enum": [
+                            "body",
+                            "query",
+                            "path",
+                            "header",
+                            "cookie"
+                        ]
+                    },
+                    "pointer": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "in",
+                    "pointer",
+                    "code",
+                    "detail"
+                ]
+            },
+            "OrderView": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id"
+                ]
+            }
+        },
+        "securitySchemes": {
+            "key": {
+                "type": "apiKey",
+                "name": "X-Key",
+                "in": "header"
+            },
+            "bearer": {
+                "type": "http",
+                "scheme": "bearer"
+            }
+        },
+        "responses": {
+            "Unauthorized": {
+                "description": "The caller is not authenticated."
+            },
+            "ValidationFailed": {
+                "description": "The request breaks the rules of its fields.",
+                "content": {
+                    "application/problem+json": {
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/components/schemas/Problem"
+                                },
+                                {
+                                    "type": "object",
+                                    "required": [
+                                        "errors"
+                                    ]
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "x-generator": "legacy"
+}

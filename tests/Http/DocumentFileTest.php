@@ -5,11 +5,16 @@ declare(strict_types=1);
 namespace EugeneErg\AssertOpenApi\Tests\Http;
 
 use EugeneErg\AssertOpenApi\Http\DocumentFile;
+use EugeneErg\AssertOpenApi\Http\MergedDocument;
 use EugeneErg\OpenApi\Info;
 use EugeneErg\OpenApi\Openapi;
+use EugeneErg\OpenApi\Serialization\JsonEncoder;
+use EugeneErg\OpenApi\Serialization\YamlEncoder;
 use EugeneErg\OpenApi\Version;
 use Override;
+use JsonException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -17,6 +22,7 @@ use RuntimeException;
  * @internal
  */
 #[CoversClass(DocumentFile::class)]
+#[UsesClass(MergedDocument::class)]
 final class DocumentFileTest extends TestCase
 {
     private string $directory = '';
@@ -100,5 +106,28 @@ final class DocumentFileTest extends TestCase
         } finally {
             unlink($this->directory . '/docs');
         }
+    }
+
+    /**
+     * A document merged into an older one is kept in its file the same way.
+     *
+     * @throws JsonException
+     * @throws RuntimeException
+     */
+    public function testMerged(): void
+    {
+        $merged = new MergedDocument((object) ['openapi' => '3.1.0', 'info' => (object) ['title' => 'Shop', 'version' => '1']], [], []);
+        $json = new DocumentFile($this->directory . '/openapi.json');
+        $yaml = new DocumentFile($this->directory . '/docs/openapi.yaml');
+
+        self::assertFalse($json->isCurrent($merged));
+
+        $json->write($merged);
+        $yaml->write($merged);
+
+        self::assertTrue($json->isCurrent($merged));
+        self::assertTrue($yaml->isCurrent($merged));
+        self::assertSame((new JsonEncoder())->encode($merged->document), file_get_contents($json->path));
+        self::assertSame((new YamlEncoder())->encode($merged->document), file_get_contents($yaml->path));
     }
 }

@@ -319,6 +319,41 @@ $document->unexpressed;  // the rules of the classes the schemas could not say
 
 The commands of the adapters keep the document in a file of the repository: `Http\DocumentFile` writes it, JSON or YAML by its name, and tells whether it is current, for a CI that refuses a document left behind the code; `Http\SecuritySchemes::of()` makes the security schemes of a configuration (`['bearer' => ['type' => 'bearer', 'format' => 'JWT']]`, also `basic`, `apiKey` with `name` and `in`, `openIdConnect` with `url`; another kind as an object).
 
+`$document->classes` tells the class of each schema of `components.schemas`, by its name.
+
+### Into an older document
+
+A project that moves to the routes bit by bit keeps the operations not yet moved in its old document:
+`Http\DocumentMerger` lays the routes into it.
+
+```php
+use EugeneErg\AssertOpenApi\Http\DocumentMerger;
+use EugeneErg\AssertOpenApi\Http\MergeException;
+use EugeneErg\OpenApi\Serialization\JsonDecoder;
+
+$merged = (new DocumentMerger())->merge($document, file_get_contents('legacy.json'), new JsonDecoder());
+
+(new DocumentFile('openapi.json'))->write($merged);  // or ->encode(new JsonEncoder())
+$merged->replaced;  // ['GET /orders/{order}', 'components.schemas.OrderView']: what of the base is gone
+$merged->warnings;  // what the merge had to decide
+```
+
+- **An operation of the routes replaces the base's** of the same method and path, the names of the variables
+  aside: `/orders/{id}` of the routes is `/orders/{order}` of the base, and stands there, its variable named as
+  the base names it, while the other methods of the base stay (a warning says so). What the path of the base says
+  of all its operations — its `parameters`, its `servers` — and the global `security` of the base go down into
+  each operation the base keeps, as they belong to the base alone.
+- **A component of the base stays as long as what the base keeps needs it**: by `$ref`, a security
+  requirement, `discriminator.mapping` and `defaultMapping`, links, callbacks and webhooks, and what that needs in
+  turn. One no operation named before stays too. One only the replaced operations needed goes.
+- **A component of both** stays once when they are the same; otherwise the merge stops and names the operations
+  of the base that hold it and the class of the routes, so that the class is named otherwise with
+  `#[SchemaName]`, or those operations move too.
+- `openapi` and `info` are the routes'; the servers are theirs and then the base's, the tags the base's and then
+  the routes' it lacks. Everything else of the base stays as it was.
+- **It refuses** a base of another version of OpenAPI, or of a dialect of JSON Schema of its own, an `operationId`
+  of the routes the base keeps, and a result that is no document; `MergeException::$place` tells where.
+
 ## Development
 
 ```bash
