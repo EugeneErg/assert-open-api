@@ -593,12 +593,15 @@ final class Collector
     }
 
     /**
-     * An ECMA pattern; a second one joins the first, both looked for from the start.
+     * An ECMA pattern; a second one goes into a part: gluing two into one renumbers the groups of the
+     * second, and its backreferences would point into the first.
      */
     private function ecma(Shape $target, string $pattern): bool
     {
+        // a shape with a pattern is of strings already
+        $target = $target->free($target->pattern !== null);
         $target->restrictTypes(['string']);
-        $target->pattern = $target->pattern === null ? $pattern : '^(?=[\s\S]*?(?:' . $target->pattern . '))(?=[\s\S]*?(?:' . $pattern . '))';
+        $target->pattern = $pattern;
 
         return true;
     }
