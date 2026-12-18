@@ -1223,6 +1223,31 @@ final class SchemaExporterTest extends TestCase
     }
 
     /**
+     * Asked for, a string of one pattern gets the simplest string it matches as an example; one whose other words
+     * could reject it gets none, and none are made unasked.
+     *
+     * @throws JsonException
+     */
+    public function testWritesAnExampleOfAPatternWhenAsked(): void
+    {
+        $rule = Assert::all(
+            Assert::key('code')->regex('/^[A-Z]{3}-\d{4}$/D'),
+            Assert::key('short')->length()->lessThanOrEqual(2)->regex('/^[A-Z]{3}$/D'),
+            Assert::key('both')->regex('/^[A-Z]+$/D')->regex('/^.{2}$/uD'),
+            Assert::key('mail')->email()->regex('/^a/'),
+        );
+
+        self::assertSame(
+            ['AAA-0000', null, null, null],
+            array_map(
+                static fn(mixed $property): mixed => \is_array($property) && \is_array($property['examples'] ?? null) ? ($property['examples'][0] ?? null) : null,
+                array_values((array) (self::render((new SchemaExporter(examples: true))->export($rule), Version::V310)['properties'] ?? [])),
+            ),
+        );
+        self::assertStringNotContainsString('example', (string) json_encode(self::render((new SchemaExporter())->export($rule), Version::V310)));
+    }
+
+    /**
      * @throws JsonException
      */
     public function testWritesNullAsAFlagForOpenApi30(): void

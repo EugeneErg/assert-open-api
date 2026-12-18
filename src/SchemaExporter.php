@@ -14,13 +14,21 @@ use EugeneErg\Assert\Rule;
  */
 final readonly class SchemaExporter
 {
+    /**
+     * @param bool $examples an example of each pattern of a string, the simplest string it matches; off, as an example
+     *                       in a published schema is read as a promise of the API
+     */
+    public function __construct(
+        private bool $examples = false,
+    ) {}
+
     public function export(Rule $rule): Export
     {
         $shape = new Shape();
         $collector = new Collector();
         $collector->visit($rule, $shape, new Scope());
 
-        $builder = new SchemaBuilder($collector->classes);
+        $builder = new SchemaBuilder($collector->classes, examples: $this->examples);
         $schema = $builder->build($shape);
         $components = [];
 

@@ -40,10 +40,12 @@ final readonly class SchemaRegistry
 
     /**
      * @param list<class-string>                 $classes
-     * @param null|Closure(class-string): string $namer   the name of a class without #[SchemaName]
-     * @param Version                            $version the version the schemas are for
+     * @param null|Closure(class-string): string $namer    the name of a class without #[SchemaName]
+     * @param Version                            $version  the version the schemas are for
+     * @param bool                               $examples an example of each pattern of a string, the simplest string
+     *                                                     it matches; off, as an example is read as a promise
      */
-    public function __construct(array $classes, ?Closure $namer = null, Version $version = Version::V310)
+    public function __construct(array $classes, ?Closure $namer = null, Version $version = Version::V310, bool $examples = false)
     {
         $collector = new Collector();
 
@@ -57,7 +59,7 @@ final readonly class SchemaRegistry
             }
         }
 
-        $builder = new SchemaBuilder($collector->classes, $version);
+        $builder = new SchemaBuilder($collector->classes, $version, $examples);
         $schemas = [];
         $components = [];
         $owners = [];
