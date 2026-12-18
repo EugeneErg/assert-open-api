@@ -110,7 +110,7 @@ final class SchemaImporterTest extends TestCase
         // translated into PCRE: the same strings match on both sides
         yield 'a pattern' => [
             ['type' => 'string', 'pattern' => '^[a-z/]+~\d$'],
-            [['ab/~1', []], ['AB~1', [': value must match "/^[\/a-z]+~[0-9]$/Du"']], ['ab~٣', [': value must match "/^[\/a-z]+~[0-9]$/Du"']]],
+            [['ab/~1', []], ['AB~1', [': value must match "/^[a-z\/]+~[0-9]$/Du"']], ['ab~٣', [': value must match "/^[a-z\/]+~[0-9]$/Du"']]],
         ];
 
         yield 'a pattern that is no ECMA-262' => [
