@@ -413,6 +413,7 @@ final class SchemaExporterTest extends TestCase
         ];
 
         yield 'a pattern with a letter for a delimiter' => [
+            // @phpstan-ignore regularExpression.framework.invalid (the very thing this case is about)
             static fn(): Rule => Assert::regex(Assert::value(), 'a^ba'),
             [],
             [['', 'regex', 'a pattern PCRE does not compile: preg_match(): Delimiter must not be alphanumeric, backslash, or NUL']],
