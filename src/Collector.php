@@ -577,8 +577,9 @@ final class Collector
                 static fn(Issue $issue): string => \sprintf('%s at %d: %s', $issue->construct, $issue->offset, $issue->reason),
                 $exception->issues,
             )));
-        } catch (RegularExpressionException $exception) {
-            return $this->skip($label, 'regex', 'a pattern PCRE does not compile: ' . $exception->getMessage());
+        } catch (RegularExpressionException) {
+            // PHP's own words differ from version to version; the rule itself says them when it runs
+            return $this->skip($label, 'regex', 'a pattern PCRE does not compile');
         }
 
         return $this->ecma($target, $translation->pattern);

@@ -416,7 +416,7 @@ final class SchemaExporterTest extends TestCase
             // @phpstan-ignore regularExpression.framework.invalid (the very thing this case is about)
             static fn(): Rule => Assert::regex(Assert::value(), 'a^ba'),
             [],
-            [['', 'regex', 'a pattern PCRE does not compile: preg_match(): Delimiter must not be alphanumeric, backslash, or NUL']],
+            [['', 'regex', 'a pattern PCRE does not compile']],
         ];
 
         yield 'a pattern that is no string' => [
