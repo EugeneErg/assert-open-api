@@ -58,10 +58,10 @@ final class DtoPrinterTest extends TestCase
             'status must be one of ["new", "in-progress", "paid"]',
             'email must be an email address',
             'tags must contain no duplicates',
-            'gift.sku must match "~^[A-Z0-9-]+$~u"',
+            'gift.sku must match "~^[A-Z0-9-]+$~Du"',
             'gift.qty must exist',
             'address.city must exist',
-            'address.zip must match "~^[0-9]{5}$~u"',
+            'address.zip must match "~^[0-9]{5}$~Du"',
             'priority must be less than or equal to 5',
             'x-ray must be of type string, int given',
             'kind must be one of ["a", "b"]',
@@ -146,7 +146,7 @@ final class DtoPrinterTest extends TestCase
 
         yield 'a length at most' => ['{"type":"string","maxLength":5}', true, "#[A\\Length(max: 5)]\n        public string \$v"];
 
-        yield 'a pattern with a tilde' => ['{"type":"string","pattern":"a~b\\\~c"}', true, "#[A\\Regex('~a\\\\~b\\\\~c~u')]\n        public string \$v"];
+        yield 'a pattern with a tilde' => ['{"type":"string","pattern":"a~b\\\~c"}', true, "#[A\\Regex('~a\\\\~b\\\\~c~Du')]\n        public string \$v"];
 
         yield 'a format' => ['{"type":"string","format":"idn-email"}', true, "#[A\\Email(true)]\n        public string \$v"];
 

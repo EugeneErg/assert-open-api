@@ -380,29 +380,48 @@ final class SchemaExporterTest extends TestCase
 
         // strings
 
-        yield 'a pattern' => [static fn(): Rule => Assert::regex(Assert::value(), '/^a+$/'), ['type' => 'string', 'pattern' => '^a+$']];
+        // a PCRE pattern goes into the schema as one of ECMA-262: the same strings match on both sides
+        yield 'a pattern' => [static fn(): Rule => Assert::regex(Assert::value(), '/^a+$/D'), ['type' => 'string', 'pattern' => '^a+$']];
 
-        yield 'a pattern with other delimiters and flags ECMA has' => [
-            static fn(): Rule => Assert::regex(Assert::value(), "#^a\n#uD"),
-            ['type' => 'string', 'pattern' => "^a\n"],
+        // without D, PCRE's $ also matches before a final newline, and so does the schema
+        yield 'a pattern whose $ lets a newline in' => [
+            static fn(): Rule => Assert::regex(Assert::value(), '/^a+$/'),
+            ['type' => 'string', 'pattern' => '^a+(?=\n?$)'],
         ];
 
-        yield 'a pattern with flags ECMA lacks' => [
-            static fn(): Rule => Assert::regex(Assert::value(), '/^a+$/x'),
+        yield 'a pattern with other delimiters and flags' => [
+            static fn(): Rule => Assert::regex(Assert::value(), "~^ a \\n  # a comment\n~xuD"),
+            ['type' => 'string', 'pattern' => '^a\n'],
+        ];
+
+        // under u PCRE folds k with the sign of kelvin, and so must ECMA-262
+        yield 'a pattern of any case' => [
+            static fn(): Rule => Assert::regex(Assert::value(), '/^k$/iuD'),
+            ['type' => 'string', 'pattern' => "^[Kk\u{212A}]$"],
+        ];
+
+        yield 'a pattern ECMA-262 has no equivalent for' => [
+            static fn(): Rule => Assert::regex(Assert::value(), '/^(a|(?R))$/uD'),
             [],
-            [['', 'regex', 'a pattern with flags JSON Schema has no equivalent for']],
+            [['', 'regex', 'a pattern ECMA-262 has no equivalent for: (?R) at 4: ECMA-262 has no recursion or subroutine calls']],
+        ];
+
+        yield 'a pattern of bytes' => [
+            static fn(): Rule => Assert::regex(Assert::value(), '/^.$/D'),
+            [],
+            [['', 'regex', 'a pattern ECMA-262 has no equivalent for: . at 1: without u it can take one byte of a character, and ECMA-262 takes whole characters: add u']],
         ];
 
         yield 'a pattern with a letter for a delimiter' => [
             static fn(): Rule => Assert::regex(Assert::value(), 'a^ba'),
             [],
-            [['', 'regex', 'a pattern with flags JSON Schema has no equivalent for']],
+            [['', 'regex', 'a pattern PCRE does not compile: preg_match(): Delimiter must not be alphanumeric, backslash, or NUL']],
         ];
 
         yield 'a pattern that is no string' => [
             static fn(): Rule => Assert::regex(Assert::value(), 5),
             [],
-            [['', 'regex', 'a pattern with flags JSON Schema has no equivalent for']],
+            [['', 'regex', 'a pattern that is not a string']],
         ];
 
         yield 'an email' => [static fn(): Rule => Assert::email(Assert::value()), ['type' => 'string', 'format' => 'email']];

@@ -51,7 +51,7 @@ The schema, put into a document of eugene-erg/open-api, comes out as OpenAPI 3.0
 | the same on `length()` / `count()` | `minLength`, `maxItems`, `minProperties`... |
 | `notEmpty` | `minLength: 1`, `minItems: 1`, `minProperties: 1` |
 | `equal` (strict), `in` (strict) | `const`, `enum` |
-| `regex('/.../u')`, `startsWith('a')`, `endsWith`, `contains`, `digits`, `alpha`, `alphanumeric` (ASCII), `slug`, `hexColor`, `ulid`, `semver` | `pattern`; several patterns join into one |
+| `regex('/.../uD')`, `startsWith('a')`, `endsWith`, `contains`, `digits`, `alpha`, `alphanumeric` (ASCII), `slug`, `hexColor`, `ulid`, `semver` | `pattern`; a second one goes into `allOf` |
 | `email`, `uuid`, `url`, `uri`, `uriReference`, `hostname`, `ip(4)`, `ip(6)`, `date`, `dateTime`, `time`, `duration`, `jsonPointer`, `base64`, `dateFormat('Y-m-d')` | `format`: `email`, `uuid`, `uri`, `uri-reference`, `hostname`, `ipv4`, `ipv6`, `date`, `date-time`, `time`, `duration`, `json-pointer`, `byte` |
 | `ip()` | `anyOf` of `ipv4` and `ipv6` |
 | `multipleOf(2)` | `multipleOf` |
@@ -64,6 +64,13 @@ The schema, put into a document of eugene-erg/open-api, comes out as OpenAPI 3.0
 | `any`, `not`, `when` | `anyOf`, `not`, `if` / `then` / `else` |
 
 A key is required when its rule fails on a missing key: `isString` makes it required, `type('string|null')` does not.
+
+A pattern of PCRE is written as one of ECMA-262, the language of `pattern` in JSON Schema, by
+[eugene-erg/regular-expression](https://github.com/EugeneErg/RegularExpression): the same strings match on both sides.
+Flags go into the pattern (`i` writes out both cases, `x` drops spaces and comments), `$` without `D` keeps
+matching before a final newline as PHP does (`(?=\n?$)`: add `D` if you did not mean it), and under `u` `\d` and `\w`
+are of every alphabet, as in PHP. What ECMA-262 cannot say — recursion, conditions, `\G`, a pattern without `u` that
+reads bytes — leaves the rule out, with the constructs and where they are.
 
 A key of JSON is a string, and PHP makes a key of digits (`"7"`) an integer. So an integer key is `{"pattern": "^(?:0|-?[1-9][0-9]*)$"}`, and a string key leaves such keys out with `not`; a schema read back gives the same rule.
 
@@ -86,7 +93,7 @@ new Openapi(
 - An enum is the values of its cases; `?Line` is `nullable` around the `$ref`.
 - `#[NotBlank]` is `pattern: \S`.
 
-JSON Schema has no word for some rules: a callback, a class, a loose comparison, a comparison of two fields, a pattern with flags other than `u` and `D`, letters of every alphabet (`alpha(unicode: true)`), check digits (`iban`, `luhn`, `isbn`), lists of codes (`countryCode`...), `json`, `timezone`, `lowercase`, `blank`. Such a rule is left out of the schema and listed in `$export->unexpressed` with its path and the reason:
+JSON Schema has no word for some rules: a callback, a class, a loose comparison, a comparison of two fields, a pattern ECMA-262 has no equivalent for, letters of every alphabet (`alpha(unicode: true)`), check digits (`iban`, `luhn`, `isbn`), lists of codes (`countryCode`...), `json`, `timezone`, `lowercase`, `blank`. Such a rule is left out of the schema and listed in `$export->unexpressed` with its path and the reason:
 
 ```php
 foreach ($export->unexpressed as $item) {

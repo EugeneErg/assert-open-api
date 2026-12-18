@@ -9,7 +9,7 @@ use EugeneErg\Assert\Attributes as A;
 final readonly class Line
 {
     public function __construct(
-        #[A\Regex('~^[A-Z0-9-]+$~u')]
+        #[A\Regex('~^[A-Z0-9-]+$~Du')]
         public string $sku,
         #[A\GreaterThanOrEqual(1)]
         public int $qty,

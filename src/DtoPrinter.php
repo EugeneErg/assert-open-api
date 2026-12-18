@@ -320,8 +320,9 @@ final class DtoPrinter
         }
 
         if ($schema->pattern !== null) {
-            // an ECMA pattern searches the string, as preg_match() does; only the delimiter needs escaping
-            $attributes[] = 'Regex(' . self::value('~' . preg_replace('/(?<!\\\)((?:\\\\\\\)*)~/', '$1\~', $schema->pattern) . '~u') . ')';
+            // an ECMA pattern searches the string, as preg_match() does; only the delimiter needs escaping.
+            // D: an ECMA $ is the end of the string, a PCRE $ also matches before a final newline
+            $attributes[] = 'Regex(' . self::value('~' . preg_replace('/(?<!\\\)((?:\\\\\\\)*)~/', '$1\~', $schema->pattern) . '~Du') . ')';
         }
 
         return [...$attributes, ...$this->format($schema->format, $path, $notes)];

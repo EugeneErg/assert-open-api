@@ -22,6 +22,11 @@ use EugeneErg\Assert\Rules\Not;
 use EugeneErg\Assert\Rules\Predicate;
 use EugeneErg\Assert\Rules\Sequence;
 use EugeneErg\Assert\Rules\When;
+use EugeneErg\RegularExpression\Ecma262\Issue;
+use EugeneErg\RegularExpression\Ecma262\Translator;
+use EugeneErg\RegularExpression\Ecma262\UntranslatableException;
+use EugeneErg\RegularExpression\RegularExpression;
+use EugeneErg\RegularExpression\RegularExpressionException;
 
 /**
  * Walks a rule and writes what it says about the data into shapes.
@@ -555,14 +560,28 @@ final class Collector
         return true;
     }
 
+    /**
+     * A PCRE pattern as one of ECMA-262, which JSON Schema speaks: the same strings match on both sides, or the rule
+     * is left out with what has no equivalent (eugene-erg/regular-expression translates and says why not).
+     */
     private function pattern(Shape $target, mixed $pattern, string $label): bool
     {
-        // a PHP pattern "/.../flags" becomes an ECMA one when it has no flags ECMA lacks
-        if (!\is_string($pattern) || preg_match('/^([^a-zA-Z0-9\s\\\])(.*)\1([uD]*)$/s', $pattern, $parts) !== 1) {
-            return $this->skip($label, 'regex', 'a pattern with flags JSON Schema has no equivalent for');
+        if (!\is_string($pattern)) {
+            return $this->skip($label, 'regex', 'a pattern that is not a string');
         }
 
-        return $this->ecma($target, $parts[2]);
+        try {
+            $translation = (new Translator())->fromPcre(RegularExpression::fromPattern($pattern));
+        } catch (UntranslatableException $exception) {
+            return $this->skip($label, 'regex', 'a pattern ECMA-262 has no equivalent for: ' . implode('; ', array_map(
+                static fn(Issue $issue): string => \sprintf('%s at %d: %s', $issue->construct, $issue->offset, $issue->reason),
+                $exception->issues,
+            )));
+        } catch (RegularExpressionException $exception) {
+            return $this->skip($label, 'regex', 'a pattern PCRE does not compile: ' . $exception->getMessage());
+        }
+
+        return $this->ecma($target, $translation->pattern);
     }
 
     private function format(Shape $target, string $format): bool
