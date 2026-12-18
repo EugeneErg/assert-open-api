@@ -421,7 +421,7 @@ final class Collector
                 \is_array($arguments['choices'] ?? null) => $this->enum($target, $arguments['choices'], $label, $code),
                 default => $this->skip($label, $code, 'choices that are not an array'),
             },
-            'matchesRegularExpression' => $this->pattern($target, $arguments['pattern'] ?? null, $label),
+            'regex' => $this->pattern($target, $arguments['pattern'] ?? null, $label),
             'digits', 'slug', 'hexColor', 'ulid', 'semver' => $this->ecma($target, self::PATTERNS[$code]),
             'alpha', 'alphanumeric' => ($options['unicode'] ?? null) === true
                 ? $this->skip($label, $code, 'letters of every alphabet, which a pattern of JSON Schema cannot rely on')
@@ -559,7 +559,7 @@ final class Collector
     {
         // a PHP pattern "/.../flags" becomes an ECMA one when it has no flags ECMA lacks
         if (!\is_string($pattern) || preg_match('/^([^a-zA-Z0-9\s\\\])(.*)\1([uD]*)$/s', $pattern, $parts) !== 1) {
-            return $this->skip($label, 'matchesRegularExpression', 'a pattern with flags JSON Schema has no equivalent for');
+            return $this->skip($label, 'regex', 'a pattern with flags JSON Schema has no equivalent for');
         }
 
         return $this->ecma($target, $parts[2]);

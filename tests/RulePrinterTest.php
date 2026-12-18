@@ -114,7 +114,7 @@ final class RulePrinterTest extends TestCase
 
         // strings
 
-        yield 'a pattern' => [static fn(): Rule => Assert::matchesRegularExpression(Assert::value(), '/^a\d$/'), "Assert::matchesRegularExpression(Assert::value(), '/^a\\\\d\$/')"];
+        yield 'a pattern' => [static fn(): Rule => Assert::regex(Assert::value(), '/^a\d$/'), "Assert::regex(Assert::value(), '/^a\\\\d\$/')"];
 
         yield 'a regular expression' => [static fn(): Rule => Assert::isRegularExpression(Assert::value()), 'Assert::isRegularExpression(Assert::value())'];
 
@@ -467,7 +467,7 @@ final class RulePrinterTest extends TestCase
         yield 'a long method in a long chain' => [
             static fn(): Rule => Assert::key('address')->optional()->isArray()->rule(Assert::all(
                 Assert::key('address', 'street_line_one')->isString(),
-                Assert::key('address', 'zip')->isString()->matchesRegularExpression('/^\d{5}$/'),
+                Assert::key('address', 'zip')->isString()->regex('/^\d{5}$/'),
             )),
             <<<'PHP'
                 Assert::key('address')
@@ -476,7 +476,7 @@ final class RulePrinterTest extends TestCase
                     ->rule(
                         Assert::all(
                             Assert::key('address', 'street_line_one')->isString(),
-                            Assert::key('address', 'zip')->isString()->matchesRegularExpression('/^\\d{5}$/'),
+                            Assert::key('address', 'zip')->isString()->regex('/^\\d{5}$/'),
                         ),
                     )
                 PHP,

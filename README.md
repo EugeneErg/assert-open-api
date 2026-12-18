@@ -51,7 +51,7 @@ The schema, put into a document of eugene-erg/open-api, comes out as OpenAPI 3.0
 | the same on `length()` / `count()` | `minLength`, `maxItems`, `minProperties`... |
 | `notEmpty` | `minLength: 1`, `minItems: 1`, `minProperties: 1` |
 | `equal` (strict), `in` (strict) | `const`, `enum` |
-| `matchesRegularExpression('/.../u')`, `startsWith('a')`, `endsWith`, `contains`, `digits`, `alpha`, `alphanumeric` (ASCII), `slug`, `hexColor`, `ulid`, `semver` | `pattern`; several patterns join into one |
+| `regex('/.../u')`, `startsWith('a')`, `endsWith`, `contains`, `digits`, `alpha`, `alphanumeric` (ASCII), `slug`, `hexColor`, `ulid`, `semver` | `pattern`; several patterns join into one |
 | `email`, `uuid`, `url`, `uri`, `uriReference`, `hostname`, `ip(4)`, `ip(6)`, `date`, `dateTime`, `time`, `duration`, `jsonPointer`, `base64`, `dateFormat('Y-m-d')` | `format`: `email`, `uuid`, `uri`, `uri-reference`, `hostname`, `ipv4`, `ipv6`, `date`, `date-time`, `time`, `duration`, `json-pointer`, `byte` |
 | `ip()` | `anyOf` of `ipv4` and `ipv6` |
 | `multipleOf(2)` | `multipleOf` |

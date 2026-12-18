@@ -63,7 +63,7 @@ final readonly class RulePrinter
 
     /** predicates with a method of the same name and no options */
     private const array PLAIN = [
-        'exists', 'empty', 'uuid', 'isRegularExpression', 'matchesRegularExpression',
+        'exists', 'empty', 'uuid', 'isRegularExpression', 'regex',
         'lessThan', 'lessThanOrEqual', 'greaterThan', 'greaterThanOrEqual',
         'hostname', 'uri', 'uriReference', 'date', 'dateTime', 'time', 'duration', 'jsonPointer', 'json', 'base64', 'ulid',
         'macAddress', 'timezone', 'digits', 'lowercase', 'uppercase', 'blank', 'slug', 'hexColor', 'semver',
