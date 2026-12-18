@@ -1232,18 +1232,25 @@ final class SchemaExporterTest extends TestCase
     {
         $rule = Assert::all(
             Assert::key('code')->regex('/^[A-Z]{3}-\d{4}$/D'),
-            Assert::key('short')->length()->lessThanOrEqual(2)->regex('/^[A-Z]{3}$/D'),
+            Assert::key('long')->regex('/^[A-Z]{3}$/D'),
+            Assert::key('long')->length()->lessThanOrEqual(2),
+            Assert::key('short')->regex('/^a+$/D'),
+            Assert::key('short')->length()->greaterThanOrEqual(2),
+            Assert::key('least')->regex('/^a{3}$/D'),
+            Assert::key('least')->length()->greaterThanOrEqual(3),
+            Assert::key('most')->regex('/^жж$/uD'),
+            Assert::key('most')->length()->lessThanOrEqual(2),
             Assert::key('both')->regex('/^[A-Z]+$/D')->regex('/^.{2}$/uD'),
             Assert::key('mail')->email()->regex('/^a/'),
         );
+        $properties = self::render((new SchemaExporter(examples: true))->export($rule), Version::V310)['properties'] ?? [];
+        self::assertIsArray($properties);
 
         self::assertSame(
-            ['AAA-0000', null, null, null],
-            array_map(
-                static fn(mixed $property): mixed => \is_array($property) && \is_array($property['examples'] ?? null) ? ($property['examples'][0] ?? null) : null,
-                array_values((array) (self::render((new SchemaExporter(examples: true))->export($rule), Version::V310)['properties'] ?? [])),
-            ),
+            ['code' => ['AAA-0000'], 'long' => null, 'short' => null, 'least' => ['aaa'], 'most' => ['жж'], 'both' => null, 'mail' => null],
+            array_map(static fn(mixed $property): mixed => \is_array($property) ? $property['examples'] ?? null : null, $properties),
         );
+        self::assertSame([], array_filter(array_map(static fn(mixed $property): bool => \is_array($property) && isset($property['example']), $properties)));
         self::assertStringNotContainsString('example', (string) json_encode(self::render((new SchemaExporter())->export($rule), Version::V310)));
     }
 

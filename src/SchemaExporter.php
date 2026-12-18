@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EugeneErg\AssertOpenApi;
 
 use EugeneErg\Assert\Rule;
+use EugeneErg\OpenApi\Version;
 
 /**
  * Describes the data a rule accepts as an OpenAPI schema.
@@ -28,7 +29,7 @@ final readonly class SchemaExporter
         $collector = new Collector();
         $collector->visit($rule, $shape, new Scope());
 
-        $builder = new SchemaBuilder($collector->classes, examples: $this->examples);
+        $builder = new SchemaBuilder($collector->classes, Version::V310, $this->examples);
         $schema = $builder->build($shape);
         $components = [];
 

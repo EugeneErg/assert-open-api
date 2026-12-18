@@ -52,11 +52,11 @@ final class SchemaBuilder
      * @param array<class-string, Shape> $shapes the classes the rule refers to
      */
     public function __construct(
-        private readonly array $shapes = [],
+        private readonly array $shapes,
         /** the version the schemas are for: a file is `format: binary` before 3.1, `contentMediaType` from it */
-        private readonly Version $version = Version::V310,
+        private readonly Version $version,
         /** an example of each pattern, by eugene-erg/regular-expression: off unless the author asks for it */
-        private readonly bool $examples = false,
+        private readonly bool $examples,
     ) {}
 
     public function build(Shape $shape): AbstractSchema
