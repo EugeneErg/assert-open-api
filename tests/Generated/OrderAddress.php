@@ -11,7 +11,7 @@ final readonly class OrderAddress
     public function __construct(
         #[A\Length(min: 1)]
         public string $city,
-        #[A\Regex('~^[0-9]{5}$~Du')]
+        #[A\Regex('/^[0-9]{5}$/Du')]
         public ?string $zip = null,
     ) {}
 }

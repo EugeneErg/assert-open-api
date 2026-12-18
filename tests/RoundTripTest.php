@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi\Tests;
 
+use EugeneErg\AssertOpenApi\PcrePattern;
 use EugeneErg\Assert\Assert;
 use EugeneErg\AssertOpenApi\Collector;
 use EugeneErg\AssertOpenApi\Export;
@@ -39,6 +40,7 @@ use JsonException;
 #[CoversClass(SchemaImporter::class)]
 #[CoversClass(Importer::class)]
 #[CoversClass(Import::class)]
+#[CoversClass(PcrePattern::class)]
 final class RoundTripTest extends TestCase
 {
     /**

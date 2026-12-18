@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi\Tests;
 
+use EugeneErg\AssertOpenApi\PcrePattern;
 use EugeneErg\Assert\Violation;
 use EugeneErg\Assert\Rule;
 use EugeneErg\AssertOpenApi\Code;
@@ -28,6 +29,7 @@ use stdClass;
 #[CoversClass(Unexpressed::class)]
 #[CoversClass(RulePrinter::class)]
 #[CoversClass(Code::class)]
+#[CoversClass(PcrePattern::class)]
 final class SchemaImporterTest extends TestCase
 {
     /**
@@ -105,17 +107,24 @@ final class SchemaImporterTest extends TestCase
             [['ab', []], ['abc', []], ['a', [': length of value must be greater than or equal to 2 and less than or equal to 3']], ['abcd', [': length of value must be greater than or equal to 2 and less than or equal to 3']], [1, [': value must be of type string, int given']]],
         ];
 
+        // translated into PCRE: the same strings match on both sides
         yield 'a pattern' => [
-            ['type' => 'string', 'pattern' => '^[a-z/]+~\~\\\~$'],
-            [['ab/~~\~', []], ['AB~~\~', [': value must match "~^[a-z/]+\~\~\\\\\~$~Du"']]],
+            ['type' => 'string', 'pattern' => '^[a-z/]+~\d$'],
+            [['ab/~1', []], ['AB~1', [': value must match "/^[\/a-z]+~[0-9]$/Du"']], ['ab~٣', [': value must match "/^[\/a-z]+~[0-9]$/Du"']]],
         ];
 
-        yield 'a pattern searches' => [['type' => 'string', 'pattern' => 'b'], [['abc', []], ['ac', [': value must match "~b~Du"']]]];
+        yield 'a pattern that is no ECMA-262' => [
+            ['type' => 'string', 'pattern' => 'a\~'],
+            [['b', []]],
+            [['', 'pattern', 'a pattern that is not of ECMA-262']],
+        ];
+
+        yield 'a pattern searches' => [['type' => 'string', 'pattern' => 'b'], [['abc', []], ['ac', [': value must match "/b/Du"']]]];
 
         // in ECMA $ is the end; in PCRE without D it also matches before a final newline
         yield 'a pattern ends where the string does' => [
             ['type' => 'string', 'pattern' => '^\d+$'],
-            [['123', []], ["123\n", [': value must match "~^\d+$~Du"']]],
+            [['123', []], ["123\n", [': value must match "/^[0-9]+$/Du"']]],
         ];
 
         yield 'an email' => [['type' => 'string', 'format' => 'email'], [['a@b.c', []], ['a', [': value must be an email address']]]];
@@ -511,7 +520,9 @@ final class SchemaImporterTest extends TestCase
                             Assert::key('address')
                                 ->optional()
                                 ->type('array|object')
-                                ->rule(Assert::key('address', 'zip')->optional()->isString()->regex('~^\\d{5}$~Du')),
+                                ->rule(
+                                    Assert::key('address', 'zip')->optional()->isString()->regex('/^[0-9]{5}$/Du'),
+                                ),
                         ),
                     )
                 PHP,

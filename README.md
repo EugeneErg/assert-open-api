@@ -125,7 +125,7 @@ Data are checked as `json_decode($json, true)` gives them, or as objects. A key 
 
 `propertyNames` is `eachKey` and `additionalProperties` with a schema, of an object without `properties`, is `each`: a map. A key of digits is an integer in PHP: the rules of strings in `propertyNames` skip it, and that is listed too, unless the schema leaves such keys out.
 
-Assert has no rule for some keywords: `prefixItems`, `patternProperties`, `additionalProperties` with a schema beside `properties`, `dependentRequired`, the formats `uri-template`, `iri`, `regex`, `int64` and the like... They are listed in `$import->unexpressed`, and the rule is then looser than the schema. `oneOf` is checked as `anyOf` and listed too. A schema that contains itself is checked down to the first repeat.
+A `pattern` of ECMA-262 becomes one of PCRE read under the flag `u`, as validators read JSON Schema (`\d` is `[0-9]`, as in JavaScript); one ECMA-262 refuses or PCRE has no equivalent for is listed in `$import->unexpressed`. Assert has no rule for some keywords: `prefixItems`, `patternProperties`, `additionalProperties` with a schema beside `properties`, `dependentRequired`, the formats `uri-template`, `iri`, `regex`, `int64` and the like... They are listed in `$import->unexpressed`, and the rule is then looser than the schema. `oneOf` is checked as `anyOf` and listed too. A schema that contains itself is checked down to the first repeat.
 
 ## The rule as code
 
