@@ -144,9 +144,13 @@ final class Importer
     private function string(StringSchema $schema, Chain $chain, array $path, string $prefix): Chain
     {
         if ($schema->pattern !== null) {
-            // an ECMA pattern searches the string, as preg_match() does; only the delimiter needs escaping.
-            // D: an ECMA $ is the end of the string, a PCRE $ also matches before a final newline
-            $chain = $chain->regex('~' . preg_replace('/(?<!\\\)((?:\\\\\\\)*)~/', '$1\~', $schema->pattern) . '~Du');
+            $pcre = PcrePattern::of($schema->pattern);
+
+            if (\is_string($pcre)) {
+                $this->skip($path, $prefix, 'pattern', $pcre);
+            } else {
+                $chain = $chain->regex($pcre->pattern);
+            }
         }
 
         $chain = $this->format($schema->format, $chain, $path, $prefix, [

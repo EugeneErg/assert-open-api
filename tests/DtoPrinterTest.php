@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi\Tests;
 
+use EugeneErg\AssertOpenApi\PcrePattern;
 use EugeneErg\Assert\Assert;
 use EugeneErg\AssertOpenApi\DtoPrinter;
 use EugeneErg\AssertOpenApi\Tests\Generated\Category;
@@ -22,6 +23,7 @@ use EugeneErg\Assert\Violation;
  * @internal
  */
 #[CoversClass(DtoPrinter::class)]
+#[CoversClass(PcrePattern::class)]
 final class DtoPrinterTest extends TestCase
 {
     private const string NAMESPACE = 'EugeneErg\AssertOpenApi\Tests\Generated';
@@ -58,10 +60,10 @@ final class DtoPrinterTest extends TestCase
             'status must be one of ["new", "in-progress", "paid"]',
             'email must be an email address',
             'tags must contain no duplicates',
-            'gift.sku must match "~^[A-Z0-9-]+$~Du"',
+            'gift.sku must match "/^[A-Z0-9\-]+$/Du"',
             'gift.qty must exist',
             'address.city must exist',
-            'address.zip must match "~^[0-9]{5}$~Du"',
+            'address.zip must match "/^[0-9]{5}$/Du"',
             'priority must be less than or equal to 5',
             'x-ray must be of type string, int given',
             'kind must be one of ["a", "b"]',
@@ -146,7 +148,15 @@ final class DtoPrinterTest extends TestCase
 
         yield 'a length at most' => ['{"type":"string","maxLength":5}', true, "#[A\\Length(max: 5)]\n        public string \$v"];
 
-        yield 'a pattern with a tilde' => ['{"type":"string","pattern":"a~b\\\~c"}', true, "#[A\\Regex('~a\\\\~b\\\\~c~Du')]\n        public string \$v"];
+        yield 'a pattern of slashes' => ['{"type":"string","pattern":"a~b/c"}', true, "#[A\\Regex('/a~b\\/c/Du')]\n        public string \$v"];
+
+        // a backslash doubled only where it has to be: before a quote, a backslash or the end
+        yield 'a pattern of a quote' => ['{"type":"string","pattern":"it\'s"}', true, "#[A\\Regex('/it\\'s/Du')]\n        public string \$v"];
+
+        yield 'a pattern of a backslash' => ['{"type":"string","pattern":"a\\\\\\\b"}', true, "#[A\\Regex('/a\\\\\\b/Du')]\n        public string \$v"];
+
+        // \~ is no escape under the flag u, which validators read JSON Schema with
+        yield 'a pattern that is no ECMA-262' => ['{"type":"string","pattern":"a\\\~"}', true, 'public string $v'];
 
         yield 'a format' => ['{"type":"string","format":"idn-email"}', true, "#[A\\Email(true)]\n        public string \$v"];
 

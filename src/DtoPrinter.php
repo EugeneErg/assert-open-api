@@ -320,9 +320,13 @@ final class DtoPrinter
         }
 
         if ($schema->pattern !== null) {
-            // an ECMA pattern searches the string, as preg_match() does; only the delimiter needs escaping.
-            // D: an ECMA $ is the end of the string, a PCRE $ also matches before a final newline
-            $attributes[] = 'Regex(' . self::value('~' . preg_replace('/(?<!\\\)((?:\\\\\\\)*)~/', '$1\~', $schema->pattern) . '~Du') . ')';
+            $pcre = PcrePattern::of($schema->pattern);
+
+            if (\is_string($pcre)) {
+                $notes[] = "{$path}, pattern: {$pcre}";
+            } else {
+                $attributes[] = 'Regex(' . self::value($pcre->pattern) . ')';
+            }
         }
 
         return [...$attributes, ...$this->format($schema->format, $path, $notes)];
@@ -626,6 +630,11 @@ final class DtoPrinter
     {
         if ($value instanceof AbstractValues) {
             $value = $value->items;
+        }
+
+        if (\is_string($value)) {
+            // a backslash doubled only where it has to be, as the code style of the project writes it: '\d', not '\\d'
+            return "'" . preg_replace('/\\\(?=[\\\\\']|$)|\'/', '\\\$0', $value) . "'";
         }
 
         if (!\is_array($value)) {
