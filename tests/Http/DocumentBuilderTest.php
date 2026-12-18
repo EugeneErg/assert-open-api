@@ -243,7 +243,7 @@ final class DocumentBuilderTest extends TestCase
             ]),
         ]);
 
-        /** @var array{'openapi.json': array{paths: array{'/a/{id}/{slug}/{code}': array{get: array{parameters: list<array{name: string, schema: array{pattern?: string}}>}}>}} $json */
+        /** @var array{'openapi.json': array{paths: array{'/a/{id}/{slug}/{code}': array{get: array{parameters: list<array{name: string, schema: array{pattern?: string}}>}}}}} $json */
         $json = json_decode(self::json($document), true, flags: JSON_THROW_ON_ERROR);
         $patterns = [];
 
