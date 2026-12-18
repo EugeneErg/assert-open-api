@@ -60,7 +60,7 @@ final class DtoPrinterTest extends TestCase
             'status must be one of ["new", "in-progress", "paid"]',
             'email must be an email address',
             'tags must contain no duplicates',
-            'gift.sku must match "/^[\-0-9A-Z]+$/Du"',
+            'gift.sku must match "/^[A-Z0-9\-]+$/Du"',
             'gift.qty must exist',
             'address.city must exist',
             'address.zip must match "/^[0-9]{5}$/Du"',
