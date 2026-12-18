@@ -28,6 +28,6 @@ final readonly class SchemaExporter
             $components[Collector::name($class)] = $component;
         }
 
-        return new Export($schema, $collector->unexpressed, $components);
+        return new Export($schema, $collector->unexpressed, $components, $collector->notes);
     }
 }

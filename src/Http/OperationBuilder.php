@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi\Http;
 
+use EugeneErg\AssertOpenApi\Unexpressed;
+use EugeneErg\AssertOpenApi\Note;
+use EugeneErg\AssertOpenApi\EcmaPattern;
 use EugeneErg\AssertHttp\Attributes\Body;
 use EugeneErg\AssertHttp\Attributes\Cookie;
 use EugeneErg\AssertHttp\Attributes\Header;
@@ -98,6 +101,7 @@ final readonly class OperationBuilder
         private ErrorResponses $errors,
         private array $schemes,
         private Version $version,
+        private Remarks $remarks,
     ) {}
 
     public function build(RouteDescription $route, ?string $id): Operation
@@ -202,7 +206,7 @@ final readonly class OperationBuilder
 
         foreach ($matches[1] as $variable) {
             $paths[$variable] ??= new PathParameter(schema: new StringSchema(
-                pattern: isset($route->requirements[$variable]) ? '^(?:' . $route->requirements[$variable] . ')$' : null,
+                pattern: isset($route->requirements[$variable]) ? $this->requirement($variable, $route->requirements[$variable]) : null,
             ));
         }
 
@@ -357,5 +361,26 @@ final readonly class OperationBuilder
             $scheme instanceof MutualTlsSecurityScheme => new Role($scheme, $role),
             default => throw new LogicException(\sprintf('%s is no security scheme of OpenAPI.', $scheme::class)),
         };
+    }
+
+    /**
+     * The pattern a route requires of a variable, a whole one of PCRE as the router matches it, written as one of
+     * ECMA-262; none, and the variable left a string of any value, when ECMA-262 cannot say it.
+     */
+    private function requirement(string $variable, string $pattern): ?string
+    {
+        $ecma = EcmaPattern::of($pattern);
+
+        if (\is_string($ecma)) {
+            $this->remarks->unexpressed[] = new Unexpressed('path.' . $variable, 'requirement', $ecma);
+
+            return null;
+        }
+
+        foreach ($ecma->notes as $message) {
+            $this->remarks->notes[] = new Note('path.' . $variable, 'requirement', $message);
+        }
+
+        return $ecma->pattern;
     }
 }

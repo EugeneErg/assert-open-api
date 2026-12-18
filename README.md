@@ -102,6 +102,10 @@ foreach ($export->unexpressed as $item) {
 }
 ```
 
+A rule the schema does say can still be worth a second look: a pattern whose `$` lets a final newline in, or that
+may backtrack without end (ReDoS). It is in the schema, and listed in `$export->notes` (path, rule, message), found by
+the linter of eugene-erg/regular-expression.
+
 The schema is then looser than the rule. A rule left out of `not` or of the condition of `when` would turn that around, so the whole `not` or `when` is left out instead.
 
 ## From a schema to a rule
@@ -262,7 +266,7 @@ new RouteDescription(
     name: 'order_update',            // for the operationId; the routes made of one route share it
     request: UpdateOrder::class,     // the class with #[FromRequest] the controller takes
     consumes: ['application/json'],  // the media types the adapter reads a body in
-    requirements: ['id' => '\d+'],   // the pattern of a variable the request class does not describe
+    requirements: ['id' => '{^(?:\d+)$}sDu'],  // the pattern the router matches a variable with, whole
     responses: [new ResponseDescription(200, OrderView::class, 'application/json'), new ResponseDescription(204)],
     access: new Access([new Requirement('bearer', ['ROLE_ADMIN'])]),  // null for a route open to anyone
     errors: ErrorFormat::Problem,    // or ErrorFormat::Laravel, the native body of its validation errors
@@ -294,6 +298,7 @@ $document = (new DocumentBuilder(
 
 (new Builder(...['openapi.json' => $document->openapi]))->save($directory);
 $document->unexpressed;  // the rules of the classes the schemas could not say
+$document->notes;        // the rules said that are worth a second look: ReDoS, a $ that lets a newline in
 ```
 
 - **Parameters** are the fields of the request class with `#[Path]`, `#[Query]`, `#[Header]` or `#[Cookie]`, with

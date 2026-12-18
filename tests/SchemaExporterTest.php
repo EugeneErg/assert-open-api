@@ -14,6 +14,7 @@ use EugeneErg\Assert\Rules\Sequence;
 use EugeneErg\AssertOpenApi\Collector;
 use EugeneErg\AssertOpenApi\Export;
 use EugeneErg\AssertOpenApi\SchemaBuilder;
+use EugeneErg\AssertOpenApi\Note;
 use EugeneErg\AssertOpenApi\SchemaExporter;
 use EugeneErg\AssertOpenApi\Scope;
 use EugeneErg\AssertOpenApi\Shape;
@@ -1194,6 +1195,27 @@ final class SchemaExporterTest extends TestCase
             [],
             [['', 'class@anonymous', 'a rule of its own']],
         ];
+    }
+
+    /**
+     * A pattern the schema says, worth a second look: its $ lets a final newline in, it may backtrack without end.
+     * A pattern without either has no note; one left out has its reason in unexpressed, not a note.
+     */
+    public function testNotesWhatOfAPatternIsWorthASecondLook(): void
+    {
+        $export = (new SchemaExporter())->export(Assert::all(
+            Assert::key('code')->regex('/^(a+)+$/'),
+            Assert::key('sku')->regex('/^[A-Z]+$/D'),
+            Assert::key('name')->regex('/(?R)/'),
+        ));
+
+        self::assertSame(
+            [
+                ['code', 'regex', '`$`: $ at the end also matches before a final line break: "abc\n" passes a check of "abc"; \z or the D modifier does not let it through'],
+                ['code', 'regex', '`(a+)+`: can backtrack without end (exponential ReDoS): it repeats a part that repeats itself: a run of text can be split between the two in very many ways; PCRE gives up on "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"'],
+            ],
+            array_map(static fn(Note $note): array => [$note->path, $note->rule, $note->message], $export->notes),
+        );
     }
 
     /**

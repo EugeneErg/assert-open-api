@@ -22,11 +22,6 @@ use EugeneErg\Assert\Rules\Not;
 use EugeneErg\Assert\Rules\Predicate;
 use EugeneErg\Assert\Rules\Sequence;
 use EugeneErg\Assert\Rules\When;
-use EugeneErg\RegularExpression\Ecma262\Issue;
-use EugeneErg\RegularExpression\Ecma262\Translator;
-use EugeneErg\RegularExpression\Ecma262\UntranslatableException;
-use EugeneErg\RegularExpression\RegularExpression;
-use EugeneErg\RegularExpression\RegularExpressionException;
 
 /**
  * Walks a rule and writes what it says about the data into shapes.
@@ -82,6 +77,9 @@ final class Collector
 
     /** @var list<Unexpressed> */
     public array $unexpressed = [];
+
+    /** @var list<Note> */
+    public array $notes = [];
 
     /** @var array<class-string, Shape> the classes met, each described once */
     public array $classes = [];
@@ -561,28 +559,21 @@ final class Collector
     }
 
     /**
-     * A PCRE pattern as one of ECMA-262, which JSON Schema speaks: the same strings match on both sides, or the rule
-     * is left out with what has no equivalent (eugene-erg/regular-expression translates and says why not).
+     * A PCRE pattern as one of ECMA-262, or left out with what has no equivalent.
      */
     private function pattern(Shape $target, mixed $pattern, string $label): bool
     {
-        if (!\is_string($pattern)) {
-            return $this->skip($label, 'regex', 'a pattern that is not a string');
+        $ecma = EcmaPattern::of($pattern);
+
+        if (\is_string($ecma)) {
+            return $this->skip($label, 'regex', $ecma);
         }
 
-        try {
-            $translation = (new Translator())->fromPcre(RegularExpression::fromPattern($pattern));
-        } catch (UntranslatableException $exception) {
-            return $this->skip($label, 'regex', 'a pattern ECMA-262 has no equivalent for: ' . implode('; ', array_map(
-                static fn(Issue $issue): string => \sprintf('%s at %d: %s', $issue->construct, $issue->offset, $issue->reason),
-                $exception->issues,
-            )));
-        } catch (RegularExpressionException) {
-            // PHP's own words differ from version to version; the rule itself says them when it runs
-            return $this->skip($label, 'regex', 'a pattern PCRE does not compile');
+        foreach ($ecma->notes as $message) {
+            $this->notes[] = new Note($label, 'regex', $message);
         }
 
-        return $this->ecma($target, $translation->pattern);
+        return $this->ecma($target, $ecma->pattern);
     }
 
     private function format(Shape $target, string $format): bool

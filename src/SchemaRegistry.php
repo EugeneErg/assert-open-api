@@ -35,6 +35,9 @@ final readonly class SchemaRegistry
     /** @var list<Unexpressed> what of the classes the schemas could not say */
     public array $unexpressed;
 
+    /** @var list<Note> what of the classes the schemas say that is worth a second look */
+    public array $notes;
+
     /**
      * @param list<class-string>                 $classes
      * @param null|Closure(class-string): string $namer   the name of a class without #[SchemaName]
@@ -82,6 +85,7 @@ final readonly class SchemaRegistry
         $this->schemas = $schemas;
         $this->components = $components;
         $this->unexpressed = $collector->unexpressed;
+        $this->notes = $collector->notes;
         $held = [];
 
         // each class is asked for once by the loop above; more than once, a field holds it as well
