@@ -164,7 +164,7 @@ final readonly class OperationBuilder
 
                 if ($location instanceof Path) {
                     $paths[$name] = new PathParameter(
-                        schema: $property->schema,
+                        schema: $this->required($property->schema, $route, $name),
                         explode: $location->explode,
                         style: PathStyle::from($location->style->value),
                     );
@@ -364,10 +364,24 @@ final readonly class OperationBuilder
     }
 
     /**
+     * The schema of a variable the request class describes, and the pattern the route requires of it beside: the
+     * router answers 404 to anything else before the class sees it. The pattern goes into a part without a type, so
+     * it holds for a variable of any type: a pattern says nothing of an integer, the class says that.
+     */
+    private function required(AbstractSchema $schema, RouteDescription $route, int|string $variable): AbstractSchema
+    {
+        $pattern = isset($route->requirements[$variable]) ? $this->requirement($variable, $route->requirements[$variable]) : null;
+
+        return $pattern === null
+            ? $schema
+            : new UntypedSchema(allOf: new Schemas($schema, new StringSchema(pattern: $pattern, declareType: false)));
+    }
+
+    /**
      * The pattern a route requires of a variable, a whole one of PCRE as the router matches it, written as one of
      * ECMA-262; none, and the variable left a string of any value, when ECMA-262 cannot say it.
      */
-    private function requirement(string $variable, string $pattern): ?string
+    private function requirement(int|string $variable, string $pattern): ?string
     {
         $ecma = EcmaPattern::of($pattern);
 

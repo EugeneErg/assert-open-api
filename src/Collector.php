@@ -22,6 +22,7 @@ use EugeneErg\Assert\Rules\Not;
 use EugeneErg\Assert\Rules\Predicate;
 use EugeneErg\Assert\Rules\Sequence;
 use EugeneErg\Assert\Rules\When;
+use EugeneErg\RegularExpression\RegularExpression;
 
 /**
  * Walks a rule and writes what it says about the data into shapes.
@@ -573,7 +574,7 @@ final class Collector
             $this->notes[] = new Note($label, 'regex', $message);
         }
 
-        return $this->ecma($target, $ecma->pattern);
+        return $this->ecma($target, $ecma->pattern, $ecma->regex);
     }
 
     private function format(Shape $target, string $format): bool
@@ -607,12 +608,13 @@ final class Collector
      * An ECMA pattern; a second one goes into a part: gluing two into one renumbers the groups of the
      * second, and its backreferences would point into the first.
      */
-    private function ecma(Shape $target, string $pattern): bool
+    private function ecma(Shape $target, string $pattern, ?RegularExpression $source = null): bool
     {
         // a shape with a pattern is of strings already
         $target = $target->free($target->pattern !== null);
         $target->restrictTypes(['string']);
         $target->pattern = $pattern;
+        $target->source = $source;
 
         return true;
     }

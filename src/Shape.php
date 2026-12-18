@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi;
 
+use EugeneErg\RegularExpression\RegularExpression;
+
 /**
  * What the rules say about one value, collected before it becomes a schema.
  *
@@ -24,6 +26,9 @@ final class Shape
     public ?int $maxLength = null;
 
     public ?string $pattern = null;
+
+    /** the pattern as PHP wrote it, for an example of it */
+    public ?RegularExpression $source = null;
 
     public ?string $format = null;
 

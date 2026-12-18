@@ -23,6 +23,9 @@ use EugeneErg\OpenApi\Components\Schemas\Object\Schema as ObjectSchema;
 use EugeneErg\OpenApi\Components\Schemas\String\EnumSchema as StringEnum;
 use EugeneErg\OpenApi\Components\Schemas\String\Schema as StringSchema;
 use EugeneErg\OpenApi\Components\Schemas\String\Strings;
+use EugeneErg\OpenApi\Components\Schemas\String\Value as StringValue;
+use EugeneErg\RegularExpression\Generation\StringGenerator;
+use EugeneErg\RegularExpression\RegularExpressionException;
 use EugeneErg\OpenApi\Components\Schemas\Untyped\EnumSchema as UntypedEnum;
 use EugeneErg\OpenApi\Components\Schemas\Untyped\Schema as UntypedSchema;
 use EugeneErg\OpenApi\Components\Schemas\Untyped\Schemas;
@@ -49,9 +52,11 @@ final class SchemaBuilder
      * @param array<class-string, Shape> $shapes the classes the rule refers to
      */
     public function __construct(
-        private readonly array $shapes = [],
+        private readonly array $shapes,
         /** the version the schemas are for: a file is `format: binary` before 3.1, `contentMediaType` from it */
-        private readonly Version $version = Version::V310,
+        private readonly Version $version,
+        /** an example of each pattern, by eugene-erg/regular-expression: off unless the author asks for it */
+        private readonly bool $examples,
     ) {}
 
     public function build(Shape $shape): AbstractSchema
@@ -123,6 +128,8 @@ final class SchemaBuilder
         $then = $composed && $shape->then !== null ? $this->build($shape->then) : null;
         $else = $composed && $shape->else !== null ? $this->build($shape->else) : null;
 
+        $example = $length === null ? null : $this->example($shape, $length);
+
         return match ($type) {
             'string' => $length === null ? self::never() : new StringSchema(
                 nullable: $nullable,
@@ -132,6 +139,8 @@ final class SchemaBuilder
                 minLength: $length[0],
                 maxLength: $length[1],
                 pattern: $shape->pattern,
+                example: $this->version->isV31() ? null : self::value($example),
+                examples: $this->version->isV31() ? self::values($example) : null,
                 format: $shape->file && !$this->version->isV31() ? 'binary' : $shape->format,
                 contentMediaType: $shape->file && $this->version->isV31() ? 'application/octet-stream' : null,
                 if: $if,
@@ -196,6 +205,43 @@ final class SchemaBuilder
                 else: $else,
             ),
         };
+    }
+
+    /**
+     * The simplest string of the only pattern of a string, when nothing else of the shape could reject it.
+     *
+     * @param array{int, ?int} $length
+     */
+    private function example(Shape $shape, array $length): ?string
+    {
+        if (!$this->examples || $shape->source === null || $shape->format !== null || self::isComposed($shape)) {
+            return null;
+        }
+
+        try {
+            $example = (new StringGenerator())->simplest($shape->source);
+        } catch (RegularExpressionException) {
+            return null;
+        }
+
+        $size = mb_strlen($example);
+
+        return $size >= $length[0] && ($length[1] === null || $size <= $length[1]) ? $example : null;
+    }
+
+    private static function isComposed(Shape $shape): bool
+    {
+        return $shape->allOf !== [] || $shape->anyOf !== [] || $shape->not !== null || $shape->if !== null;
+    }
+
+    private static function value(?string $example): ?StringValue
+    {
+        return $example === null ? null : new StringValue($example);
+    }
+
+    private static function values(?string $example): ?Strings
+    {
+        return $example === null ? null : new Strings($example);
     }
 
     /**

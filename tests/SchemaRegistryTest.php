@@ -30,6 +30,10 @@ use EugeneErg\OpenApi\Version;
 use InvalidArgumentException;
 use JsonException;
 use LogicException;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Line as PatternedLine;
+use EugeneErg\OpenApi\Components\Schemas\String\Schema as StringSchema;
+use EugeneErg\AssertOpenApi\EcmaPattern;
+use EugeneErg\AssertOpenApi\Note;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -47,6 +51,8 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(Scope::class)]
 #[CoversClass(Shape::class)]
 #[UsesClass(Unexpressed::class)]
+#[UsesClass(EcmaPattern::class)]
+#[UsesClass(Note::class)]
 final class SchemaRegistryTest extends TestCase
 {
     public function testBuildsEachClassOnce(): void
@@ -64,6 +70,22 @@ final class SchemaRegistryTest extends TestCase
         self::assertSame(['Order' => $order, 'Line' => $line], $registry->components);
         self::assertSame([Order::class => $order, Line::class => $line], $registry->schemas);
         self::assertSame([], $registry->unexpressed);
+    }
+
+    /**
+     * An example of a pattern only when asked for.
+     */
+    public function testWritesAnExampleOnlyWhenAsked(): void
+    {
+        $examples = static function (SchemaRegistry $registry): mixed {
+            $line = $registry->schemaOf(PatternedLine::class);
+            $sku = $line instanceof ObjectSchema ? $line->properties->items['sku']->schema ?? null : null;
+
+            return $sku instanceof StringSchema ? $sku->examples?->items : false;
+        };
+
+        self::assertNull($examples(new SchemaRegistry([PatternedLine::class])));
+        self::assertSame(['A'], $examples(new SchemaRegistry([PatternedLine::class], examples: true)));
     }
 
     public function testListsWhatTheSchemasCouldNotSay(): void
