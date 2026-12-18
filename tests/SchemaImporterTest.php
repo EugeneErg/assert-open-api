@@ -492,6 +492,18 @@ final class SchemaImporterTest extends TestCase
         ];
     }
 
+    /**
+     * A pattern of ECMA-262 PCRE cannot repeat is left out with what and where; PCRE's own words follow.
+     */
+    public function testLeavesOutAPatternPcreHasNoEquivalentFor(): void
+    {
+        $unexpressed = (new SchemaImporter())->import(self::read(['type' => 'string', 'pattern' => 'a{99999999}'], '3.1.1'))->unexpressed;
+
+        self::assertCount(1, $unexpressed);
+        self::assertSame(['', 'pattern'], [$unexpressed[0]->path, $unexpressed[0]->rule]);
+        self::assertStringStartsWith('a pattern PCRE has no equivalent for: a{99999999} at 0: ', $unexpressed[0]->reason);
+    }
+
     public function testWritesTheRuleAsCode(): void
     {
         $import = (new SchemaImporter())->import(self::read([
