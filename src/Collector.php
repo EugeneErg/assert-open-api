@@ -598,7 +598,7 @@ final class Collector
      */
     private function ecma(Shape $target, string $pattern): bool
     {
-        $target->restrictTypes(['string']);
+        // a shape with a pattern is of strings already
         $target = $target->free($target->pattern !== null);
         $target->restrictTypes(['string']);
         $target->pattern = $pattern;
