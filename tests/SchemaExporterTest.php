@@ -1204,6 +1204,7 @@ final class SchemaExporterTest extends TestCase
     public function testNotesWhatOfAPatternIsWorthASecondLook(): void
     {
         $export = (new SchemaExporter())->export(Assert::all(
+            // @phpstan-ignore regularExpression.framework.redos (the very thing this case is about)
             Assert::key('code')->regex('/^(a+)+$/'),
             Assert::key('sku')->regex('/^[A-Z]+$/D'),
             Assert::key('name')->regex('/(?R)/'),
