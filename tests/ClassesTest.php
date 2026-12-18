@@ -63,7 +63,7 @@ final class ClassesTest extends TestCase
             'Line' => [
                 'type' => 'object',
                 'properties' => [
-                    'sku' => ['type' => 'string', 'pattern' => '^[\-0-9A-Z]+(?=\n?$)'],
+                    'sku' => ['type' => 'string', 'pattern' => '^[A-Z0-9\-]+(?=\n?$)'],
                     'qty' => ['type' => 'integer', 'minimum' => 0, 'exclusiveMinimum' => true],
                     'limit' => ['type' => 'integer', 'maximum' => 1000],
                 ],
