@@ -1242,12 +1242,16 @@ final class SchemaExporterTest extends TestCase
             Assert::key('most')->length()->lessThanOrEqual(2),
             Assert::key('both')->regex('/^[A-Z]+$/D')->regex('/^.{2}$/uD'),
             Assert::key('mail')->email()->regex('/^a/'),
+            // an enumeration is the examples itself: the pattern adds nothing to it
+            Assert::key('currency')->in(['USD', 'EUR'])->regex('/^[A-Z]{3}$/D'),
+            // not empty is a length of 1 at least: the simplest string of the pattern is empty
+            Assert::key('word')->notEmpty()->regex('/^[a-z]*$/D'),
         );
         $properties = self::render((new SchemaExporter(examples: true))->export($rule), Version::V310)['properties'] ?? [];
         self::assertIsArray($properties);
 
         self::assertSame(
-            ['code' => ['AAA-0000'], 'long' => null, 'short' => null, 'least' => ['aaa'], 'most' => ['жж'], 'both' => null, 'mail' => null],
+            ['code' => ['AAA-0000'], 'long' => null, 'short' => null, 'least' => ['aaa'], 'most' => ['жж'], 'both' => null, 'mail' => null, 'currency' => null, 'word' => null],
             array_map(static fn(mixed $property): mixed => \is_array($property) ? $property['examples'] ?? null : null, $properties),
         );
         self::assertSame([], array_filter(array_map(static fn(mixed $property): bool => \is_array($property) && isset($property['example']), $properties)));
