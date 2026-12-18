@@ -9,6 +9,7 @@ use EugeneErg\AssertOpenApi\Http\Remarks;
 use EugeneErg\AssertOpenApi\Collector;
 use EugeneErg\AssertHttp\Problems\Problem;
 use EugeneErg\AssertHttp\Problems\Error;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Line as PatternedLine;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Registry\Line;
 use EugeneErg\AssertOpenApi\Http\Access;
 use EugeneErg\AssertOpenApi\Http\Document;
@@ -245,7 +246,7 @@ final class DocumentBuilderTest extends TestCase
                 'id' => '{^(?:\d+)$}sDu',
                 'slug' => '{^(?:(?R))$}sD',
                 'code' => '{^(?:(a+)+)$}sD',
-            ]),
+            ], responses: [new ResponseDescription(200, PatternedLine::class, 'application/json')]),
         ]);
 
         /** @var array{'openapi.json': array{paths: array{'/a/{id}/{slug}/{code}': array{get: array{parameters: list<array{name: string, schema: array{pattern?: string}}>}}}}} $json */
@@ -262,7 +263,7 @@ final class DocumentBuilderTest extends TestCase
             array_map(static fn(Unexpressed $item): array => [$item->path, $item->rule, $item->reason], $document->unexpressed),
         );
         self::assertSame(
-            [['path.code', 'requirement']],
+            [['Line.sku', 'regex'], ['path.code', 'requirement']],
             array_map(static fn(Note $note): array => [$note->path, $note->rule], $document->notes),
         );
     }

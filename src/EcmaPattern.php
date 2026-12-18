@@ -22,7 +22,7 @@ final readonly class EcmaPattern
     private const array LOOK_AT = ['redos' => true, 'anchor.dollarNewline' => true];
 
     /**
-     * @param list<string> $notes
+     * @param array<string> $notes
      */
     private function __construct(
         public string $pattern,
@@ -51,10 +51,10 @@ final readonly class EcmaPattern
             return 'a pattern PCRE does not compile';
         }
 
-        return new self($translation->pattern, array_values(array_map(
+        return new self($translation->pattern, array_map(
             static fn(Finding $finding): string => \sprintf('`%s`: %s', $finding->part, $finding->message),
             array_filter(self::findings($regex), static fn(Finding $finding): bool => isset(self::LOOK_AT[$finding->rule])),
-        )));
+        ));
     }
 
     /**
