@@ -107,10 +107,16 @@ final class SchemaImporterTest extends TestCase
 
         yield 'a pattern' => [
             ['type' => 'string', 'pattern' => '^[a-z/]+~\~\\\~$'],
-            [['ab/~~\~', []], ['AB~~\~', [': value must match "~^[a-z/]+\~\~\\\\\~$~u"']]],
+            [['ab/~~\~', []], ['AB~~\~', [': value must match "~^[a-z/]+\~\~\\\\\~$~Du"']]],
         ];
 
-        yield 'a pattern searches' => [['type' => 'string', 'pattern' => 'b'], [['abc', []], ['ac', [': value must match "~b~u"']]]];
+        yield 'a pattern searches' => [['type' => 'string', 'pattern' => 'b'], [['abc', []], ['ac', [': value must match "~b~Du"']]]];
+
+        // in ECMA $ is the end; in PCRE without D it also matches before a final newline
+        yield 'a pattern ends where the string does' => [
+            ['type' => 'string', 'pattern' => '^\d+$'],
+            [['123', []], ["123\n", [': value must match "~^\d+$~Du"']]],
+        ];
 
         yield 'an email' => [['type' => 'string', 'format' => 'email'], [['a@b.c', []], ['a', [': value must be an email address']]]];
 
@@ -509,7 +515,7 @@ final class SchemaImporterTest extends TestCase
                                     Assert::key('address', 'zip')
                                         ->optional()
                                         ->isString()
-                                        ->matchesRegularExpression('~^\\d{5}$~u'),
+                                        ->matchesRegularExpression('~^\\d{5}$~Du'),
                                 ),
                         ),
                     )

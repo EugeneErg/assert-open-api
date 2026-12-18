@@ -542,7 +542,7 @@ final class SchemaExporterTest extends TestCase
 
         yield 'two patterns' => [
             static fn(): Rule => Assert::all(Assert::startsWith(Assert::value(), 'a'), Assert::endsWith(Assert::value(), 'b')),
-            ['type' => 'string', 'pattern' => '^(?=[\s\S]*?(?:^a))(?=[\s\S]*?(?:b$))'],
+            ['type' => 'string', 'allOf' => [['type' => 'string', 'pattern' => 'b$']], 'pattern' => '^a'],
         ];
 
         yield 'a multiple' => [static fn(): Rule => Assert::multipleOf(Assert::value(), 0.5), ['type' => 'number', 'multipleOf' => 0.5]];
