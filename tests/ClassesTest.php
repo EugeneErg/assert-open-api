@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi\Tests;
 
+use EugeneErg\AssertOpenApi\Note;
+use EugeneErg\AssertOpenApi\EcmaPattern;
 use Closure;
 use EugeneErg\Assert\Assert;
 use EugeneErg\Assert\Expressions\Ref;
@@ -47,6 +49,8 @@ use stdClass;
 #[CoversClass(SchemaBuilder::class)]
 #[CoversClass(Export::class)]
 #[CoversClass(Unexpressed::class)]
+#[CoversClass(EcmaPattern::class)]
+#[CoversClass(Note::class)]
 final class ClassesTest extends TestCase
 {
     /**

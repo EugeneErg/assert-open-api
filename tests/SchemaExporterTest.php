@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi\Tests;
 
+use EugeneErg\AssertOpenApi\EcmaPattern;
 use Closure;
 use EugeneErg\Assert\Assert;
 use EugeneErg\Assert\Context;
@@ -42,6 +43,8 @@ use Override;
 #[CoversClass(SchemaBuilder::class)]
 #[CoversClass(Export::class)]
 #[CoversClass(Unexpressed::class)]
+#[CoversClass(EcmaPattern::class)]
+#[CoversClass(Note::class)]
 final class SchemaExporterTest extends TestCase
 {
     /**

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi\Tests\Http;
 
+use EugeneErg\AssertOpenApi\EcmaPattern;
+use EugeneErg\AssertOpenApi\Http\Remarks;
 use EugeneErg\AssertOpenApi\Collector;
 use EugeneErg\AssertHttp\Problems\Problem;
 use EugeneErg\AssertHttp\Problems\Error;
@@ -84,6 +86,9 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(Scope::class)]
 #[UsesClass(Shape::class)]
 #[UsesClass(Unexpressed::class)]
+#[CoversClass(Remarks::class)]
+#[CoversClass(EcmaPattern::class)]
+#[CoversClass(Note::class)]
 final class DocumentBuilderTest extends TestCase
 {
     /**
