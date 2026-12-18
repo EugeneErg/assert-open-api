@@ -268,6 +268,49 @@ final class DocumentBuilderTest extends TestCase
         );
     }
 
+    /**
+     * A variable the request class describes keeps its schema, and the pattern the route requires stands beside it
+     * in a part without a type: the router answers 404 to anything else before the class sees it.
+     *
+     * @throws JsonException
+     */
+    public function testWritesTheRequirementBesideTheClass(): void
+    {
+        $document = (new DocumentBuilder(new Info('Shop', '1')))->build([
+            new RouteDescription('/orders/{id}', ['get'], request: ShowOrder::class, requirements: ['id' => '{^(?:\d+)$}sD']),
+            new RouteDescription('/carts/{id}', ['get'], request: ShowOrder::class),
+        ]);
+
+        self::assertStringContainsString(
+            '"parameters":[{"required":true,"schema":{"allOf":[{"type":"integer"},{"pattern":"^(?:\\\d+)$"}]},"name":"id","in":"path"}]}},"/carts/{id}"',
+            self::json($document),
+        );
+        self::assertStringContainsString(
+            '"parameters":[{"required":true,"schema":{"type":"integer"},"name":"id","in":"path"}]}}},"components"',
+            self::json($document),
+        );
+    }
+
+    /**
+     * Asked for, a pattern of a string gets an example: `examples` from 3.1, `example` before.
+     *
+     * @throws JsonException
+     */
+    public function testWritesAnExampleOfAPatternWhenAsked(): void
+    {
+        $routes = [new RouteDescription('/lines', ['get'], responses: [new ResponseDescription(200, PatternedLine::class, 'application/json')])];
+
+        self::assertStringContainsString(
+            '"sku":{"type":"string","examples":["A"],"pattern":"^[A-Z0-9\\\-]+(?=\\\n?$)"}',
+            self::json((new DocumentBuilder(new Info('Shop', '1'), examples: true))->build($routes)),
+        );
+        self::assertStringContainsString(
+            '"sku":{"type":"string","example":"A","pattern":"^[A-Z0-9\\\-]+(?=\\\n?$)"}',
+            self::json((new DocumentBuilder(new Info('Shop', '1'), version: Version::V304, examples: true))->build($routes)),
+        );
+        self::assertStringNotContainsString('"example', self::json((new DocumentBuilder(new Info('Shop', '1')))->build($routes)));
+    }
+
     public function testListsWhatTheSchemasCouldNotSay(): void
     {
         $document = (new DocumentBuilder(new Info('Shop', '1')))->build([

@@ -72,6 +72,11 @@ matching before a final newline as PHP does (`(?=\n?$)`: add `D` if you did not 
 are of every alphabet, as in PHP. What ECMA-262 cannot say — recursion, conditions, `\G`, a pattern without `u` that
 reads bytes — leaves the rule out, with the constructs and where they are.
 
+Asked for — `new SchemaExporter(examples: true)`, `new DocumentBuilder(..., examples: true)` — a string of a single
+pattern gets an example: the simplest string the pattern matches (`[A-Z]{3}-\d{4}` → `AAA-0000`), the same in every
+run. Not when anything else of the string could reject it: a format, a second pattern, a length the example breaks.
+Off by default: an example in a published document is read as a promise of the API, and the author makes it.
+
 A key of JSON is a string, and PHP makes a key of digits (`"7"`) an integer. So an integer key is `{"pattern": "^(?:0|-?[1-9][0-9]*)$"}`, and a string key leaves such keys out with `not`; a schema read back gives the same rule.
 
 ## What stays out
@@ -294,6 +299,7 @@ $document = (new DocumentBuilder(
     ['bearer' => new BearerHttpSecurityScheme()],  // the schemes the routes require, by name
     Version::V310,                                  // the default
     servers: new Servers(new Server('https://shop.example.com/api')),
+    examples: false,                                // true: an example of each pattern of a string
 ))->build($routes);
 
 (new Builder(...['openapi.json' => $document->openapi]))->save($directory);
@@ -305,7 +311,8 @@ $document->notes;        // the rules said that are worth a second look: ReDoS, 
   their names, styles and `explode` as the attributes say; `Accept`, `Content-Type` and `Authorization` are left
   to the content and the security, as the specification asks. A variable of the path the request class does not
   describe — a route without one, a model bound by the framework — is a required string, of the pattern the route
-  requires (`^(?:\d+)$`). The **body** is the other fields, in each media type the
+  requires (`^(?:\d+)$`). A variable the class does describe keeps its schema, and the pattern the route requires
+  stands beside it in `allOf`, as a part without a type: the router answers 404 to anything else. The **body** is the other fields, in each media type the
   route consumes; a field with `#[Body]` is the whole body. A request class all of whose fields are the body is a
   schema of its own and the body refers to it; any other request class is no schema at all — its body is the
   schema of its fields of the body alone, and `id` and `page` stay parameters.

@@ -49,6 +49,8 @@ final readonly class DocumentBuilder
         private Version $version = Version::V310,
         private ?Closure $namer = null,
         private ?Servers $servers = null,
+        /** an example of each pattern of a string: the simplest string it matches. Off: an example is a promise */
+        private bool $examples = false,
     ) {}
 
     /**
@@ -79,7 +81,7 @@ final readonly class DocumentBuilder
             }
         }
 
-        $registry = new SchemaRegistry($classes, $this->namer, $this->version);
+        $registry = new SchemaRegistry($classes, $this->namer, $this->version, $this->examples);
         $errors = new ErrorResponses($registry);
         $remarks = new Remarks();
         $operations = new OperationBuilder($registry, $errors, $this->securitySchemes, $this->version, $remarks);

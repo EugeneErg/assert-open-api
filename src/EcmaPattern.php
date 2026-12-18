@@ -27,6 +27,7 @@ final readonly class EcmaPattern
     private function __construct(
         public string $pattern,
         public array $notes,
+        public RegularExpression $regex,
     ) {}
 
     /**
@@ -54,7 +55,7 @@ final readonly class EcmaPattern
         return new self($translation->pattern, array_map(
             static fn(Finding $finding): string => \sprintf('`%s`: %s', $finding->part, $finding->message),
             array_filter(self::findings($regex), static fn(Finding $finding): bool => isset(self::LOOK_AT[$finding->rule])),
-        ));
+        ), $regex);
     }
 
     /**
