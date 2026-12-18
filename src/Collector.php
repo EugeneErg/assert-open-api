@@ -78,6 +78,9 @@ final class Collector
     /** @var list<Unexpressed> */
     public array $unexpressed = [];
 
+    /** @var list<Note> */
+    public array $notes = [];
+
     /** @var array<class-string, Shape> the classes met, each described once */
     public array $classes = [];
 
@@ -555,14 +558,22 @@ final class Collector
         return true;
     }
 
+    /**
+     * A PCRE pattern as one of ECMA-262, or left out with what has no equivalent.
+     */
     private function pattern(Shape $target, mixed $pattern, string $label): bool
     {
-        // a PHP pattern "/.../flags" becomes an ECMA one when it has no flags ECMA lacks
-        if (!\is_string($pattern) || preg_match('/^([^a-zA-Z0-9\s\\\])(.*)\1([uD]*)$/s', $pattern, $parts) !== 1) {
-            return $this->skip($label, 'regex', 'a pattern with flags JSON Schema has no equivalent for');
+        $ecma = EcmaPattern::of($pattern);
+
+        if (\is_string($ecma)) {
+            return $this->skip($label, 'regex', $ecma);
         }
 
-        return $this->ecma($target, $parts[2]);
+        foreach ($ecma->notes as $message) {
+            $this->notes[] = new Note($label, 'regex', $message);
+        }
+
+        return $this->ecma($target, $ecma->pattern);
     }
 
     private function format(Shape $target, string $format): bool

@@ -16,10 +16,12 @@ final readonly class Export
     /**
      * @param list<Unexpressed>             $unexpressed
      * @param array<string, AbstractSchema> $components  the schemas of the classes, by their short names
+     * @param list<Note>                    $notes       rules the schema says that are worth a second look
      */
     public function __construct(
         public AbstractSchema $schema,
         public array $unexpressed = [],
         public array $components = [],
+        public array $notes = [],
     ) {}
 }

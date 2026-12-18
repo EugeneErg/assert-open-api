@@ -81,7 +81,8 @@ final readonly class DocumentBuilder
 
         $registry = new SchemaRegistry($classes, $this->namer, $this->version);
         $errors = new ErrorResponses($registry);
-        $operations = new OperationBuilder($registry, $errors, $this->securitySchemes, $this->version);
+        $remarks = new Remarks();
+        $operations = new OperationBuilder($registry, $errors, $this->securitySchemes, $this->version, $remarks);
         $ids = self::ids($routes);
         $paths = [];
         $responses = [];
@@ -128,8 +129,9 @@ final readonly class DocumentBuilder
                 tags: new Tags(...array_map(static fn(string $name): Tag => new Tag($name), array_values($tags))),
                 version: $this->version,
             ),
-            $registry->unexpressed,
+            [...$registry->unexpressed, ...$remarks->unexpressed],
             $classes,
+            [...$registry->notes, ...$remarks->notes],
         );
     }
 

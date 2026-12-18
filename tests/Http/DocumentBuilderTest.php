@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi\Tests\Http;
 
+use EugeneErg\AssertOpenApi\EcmaPattern;
+use EugeneErg\AssertOpenApi\Http\Remarks;
 use EugeneErg\AssertOpenApi\Collector;
 use EugeneErg\AssertHttp\Problems\Problem;
 use EugeneErg\AssertHttp\Problems\Error;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Line as PatternedLine;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Registry\Line;
 use EugeneErg\AssertOpenApi\Http\Access;
 use EugeneErg\AssertOpenApi\Http\Document;
@@ -35,6 +38,7 @@ use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\Filter;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\Report;
 use EugeneErg\OpenApi\Exceptions\InvalidArgumentOpenapiException;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Registry\Account;
+use EugeneErg\AssertOpenApi\Note;
 use EugeneErg\AssertOpenApi\Unexpressed;
 use EugeneErg\OpenApi\Builder;
 use EugeneErg\OpenApi\Components\SecuritySchemes\AbstractSecurityScheme;
@@ -83,6 +87,9 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(Scope::class)]
 #[UsesClass(Shape::class)]
 #[UsesClass(Unexpressed::class)]
+#[CoversClass(Remarks::class)]
+#[CoversClass(EcmaPattern::class)]
+#[CoversClass(Note::class)]
 final class DocumentBuilderTest extends TestCase
 {
     /**
@@ -224,6 +231,41 @@ final class DocumentBuilderTest extends TestCase
             'Shop.CreateOrder' => CreateOrder::class,
             'Shop.Line' => Line::class,
         ], $document->classes);
+    }
+
+    /**
+     * The requirement of a route is a whole pattern of PCRE, as the router matches it; what ECMA-262 cannot say leaves
+     * the variable a string of any value, and what is worth a second look is noted.
+     *
+     * @throws JsonException
+     */
+    public function testWritesTheRequirementsOfARoute(): void
+    {
+        $document = (new DocumentBuilder(new Info('Shop', '1')))->build([
+            new RouteDescription('/a/{id}/{slug}/{code}', ['get'], requirements: [
+                'id' => '{^(?:\d+)$}sDu',
+                'slug' => '{^(?:(?R))$}sD',
+                'code' => '{^(?:(a+)+)$}sD',
+            ], responses: [new ResponseDescription(200, PatternedLine::class, 'application/json')]),
+        ]);
+
+        /** @var array{'openapi.json': array{paths: array{'/a/{id}/{slug}/{code}': array{get: array{parameters: list<array{name: string, schema: array{pattern?: string}}>}}}}} $json */
+        $json = json_decode(self::json($document), true, flags: JSON_THROW_ON_ERROR);
+        $patterns = [];
+
+        foreach ($json['openapi.json']['paths']['/a/{id}/{slug}/{code}']['get']['parameters'] as $parameter) {
+            $patterns[$parameter['name']] = $parameter['schema']['pattern'] ?? null;
+        }
+
+        self::assertSame(['id' => '^(?:\p{Nd}+)$', 'slug' => null, 'code' => '^(?:(a+)+)$'], $patterns);
+        self::assertSame(
+            [['path.slug', 'requirement', 'a pattern ECMA-262 has no equivalent for: (?R) at 4: ECMA-262 has no recursion or subroutine calls']],
+            array_map(static fn(Unexpressed $item): array => [$item->path, $item->rule, $item->reason], $document->unexpressed),
+        );
+        self::assertSame(
+            [['Line.sku', 'regex'], ['path.code', 'requirement']],
+            array_map(static fn(Note $note): array => [$note->path, $note->rule], $document->notes),
+        );
     }
 
     public function testListsWhatTheSchemasCouldNotSay(): void
@@ -453,7 +495,7 @@ final class DocumentBuilderTest extends TestCase
                 responses: [new ResponseDescription(200, OrderView::class, $json), new ResponseDescription(200)],
             ),
             // variables no request class describes: strings, of the pattern the route requires
-            new RouteDescription('/blog/{page}.{_format}', ['get'], 'blog', requirements: ['page' => '\d+']),
+            new RouteDescription('/blog/{page}.{_format}', ['get'], 'blog', requirements: ['page' => '{^(?:\d+)$}sD']),
             new RouteDescription(
                 '/uploads',
                 ['post'],

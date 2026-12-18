@@ -34,7 +34,8 @@ final readonly class RouteDescription
      *                                                from one route of the router share it
      * @param null|class-string         $request      the class with #[FromRequest] the controller takes
      * @param list<string>              $consumes     the media types the adapter reads a body in
-     * @param array<string, string>     $requirements a pattern for a variable of the template, by its name: it
+     * @param array<string, string>     $requirements the pattern of PCRE the router matches a variable of the
+     *                                                template with, whole, by its name: '{^(?:\d+)$}sDu'. It
      *                                                describes the variable the request class does not
      * @param list<ResponseDescription> $responses    from #[Responds]; 400, 401, 403 and 422 are added by the
      *                                                bridge. Responses of one status with bodies of different
