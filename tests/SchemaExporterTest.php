@@ -380,29 +380,29 @@ final class SchemaExporterTest extends TestCase
 
         // strings
 
-        yield 'a pattern' => [static fn(): Rule => Assert::matchesRegularExpression(Assert::value(), '/^a+$/'), ['type' => 'string', 'pattern' => '^a+$']];
+        yield 'a pattern' => [static fn(): Rule => Assert::regex(Assert::value(), '/^a+$/'), ['type' => 'string', 'pattern' => '^a+$']];
 
         yield 'a pattern with other delimiters and flags ECMA has' => [
-            static fn(): Rule => Assert::matchesRegularExpression(Assert::value(), "#^a\n#uD"),
+            static fn(): Rule => Assert::regex(Assert::value(), "#^a\n#uD"),
             ['type' => 'string', 'pattern' => "^a\n"],
         ];
 
         yield 'a pattern with flags ECMA lacks' => [
-            static fn(): Rule => Assert::matchesRegularExpression(Assert::value(), '/^a+$/x'),
+            static fn(): Rule => Assert::regex(Assert::value(), '/^a+$/x'),
             [],
-            [['', 'matchesRegularExpression', 'a pattern with flags JSON Schema has no equivalent for']],
+            [['', 'regex', 'a pattern with flags JSON Schema has no equivalent for']],
         ];
 
         yield 'a pattern with a letter for a delimiter' => [
-            static fn(): Rule => Assert::matchesRegularExpression(Assert::value(), 'a^ba'),
+            static fn(): Rule => Assert::regex(Assert::value(), 'a^ba'),
             [],
-            [['', 'matchesRegularExpression', 'a pattern with flags JSON Schema has no equivalent for']],
+            [['', 'regex', 'a pattern with flags JSON Schema has no equivalent for']],
         ];
 
         yield 'a pattern that is no string' => [
-            static fn(): Rule => Assert::matchesRegularExpression(Assert::value(), 5),
+            static fn(): Rule => Assert::regex(Assert::value(), 5),
             [],
-            [['', 'matchesRegularExpression', 'a pattern with flags JSON Schema has no equivalent for']],
+            [['', 'regex', 'a pattern with flags JSON Schema has no equivalent for']],
         ];
 
         yield 'an email' => [static fn(): Rule => Assert::email(Assert::value()), ['type' => 'string', 'format' => 'email']];
@@ -1039,7 +1039,7 @@ final class SchemaExporterTest extends TestCase
         ];
 
         yield 'a pattern keeps a string' => [
-            static fn(): Rule => Assert::all(Assert::type(Assert::value(), 'string|int'), Assert::matchesRegularExpression(Assert::value(), '/a/')),
+            static fn(): Rule => Assert::all(Assert::type(Assert::value(), 'string|int'), Assert::regex(Assert::value(), '/a/')),
             ['type' => 'string', 'pattern' => 'a'],
         ];
 
@@ -1104,7 +1104,7 @@ final class SchemaExporterTest extends TestCase
 
         yield 'a key of a length' => [static fn(): Rule => Assert::equal(Assert::length(Assert::ref('a')), 2), self::object(['a' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 2]], ['a'])];
 
-        yield 'a key matching a pattern' => [static fn(): Rule => Assert::matchesRegularExpression(Assert::ref('a'), '/a/'), self::object(['a' => ['type' => 'string', 'pattern' => 'a']], ['a'])];
+        yield 'a key matching a pattern' => [static fn(): Rule => Assert::regex(Assert::ref('a'), '/a/'), self::object(['a' => ['type' => 'string', 'pattern' => 'a']], ['a'])];
 
         yield 'a key named as an integer, unexpressed' => [
             static fn(): Rule => Assert::key(0)->callback(static fn(mixed $value): bool => true),

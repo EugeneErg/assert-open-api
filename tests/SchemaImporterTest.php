@@ -511,12 +511,7 @@ final class SchemaImporterTest extends TestCase
                             Assert::key('address')
                                 ->optional()
                                 ->type('array|object')
-                                ->rule(
-                                    Assert::key('address', 'zip')
-                                        ->optional()
-                                        ->isString()
-                                        ->matchesRegularExpression('~^\\d{5}$~Du'),
-                                ),
+                                ->rule(Assert::key('address', 'zip')->optional()->isString()->regex('~^\\d{5}$~Du')),
                         ),
                     )
                 PHP,
