@@ -26,7 +26,7 @@ use Closure;
 /**
  * Turns a schema into rules, and notes what of the schema the rules cannot say.
  *
- * The rules are chains, as one writes them by hand: Assert::key('age')->optional()->isInteger().
+ * The rules are chains, as one writes them by hand: Assert::key('age')->optional()->isInt().
  *
  * @internal
  */

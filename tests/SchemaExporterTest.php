@@ -81,7 +81,7 @@ final class SchemaExporterTest extends TestCase
 
         yield 'string' => [static fn(): Rule => Assert::isString(Assert::value()), ['type' => 'string']];
 
-        yield 'integer' => [static fn(): Rule => Assert::isInteger(Assert::value()), ['type' => 'integer']];
+        yield 'integer' => [static fn(): Rule => Assert::isInt(Assert::value()), ['type' => 'integer']];
 
         yield 'float' => [static fn(): Rule => Assert::isFloat(Assert::value()), ['type' => 'number']];
 
@@ -123,17 +123,17 @@ final class SchemaExporterTest extends TestCase
         ];
 
         yield 'an integer is a number' => [
-            static fn(): Rule => Assert::all(Assert::isInteger(Assert::value()), Assert::greaterThan(Assert::value(), 0)),
+            static fn(): Rule => Assert::all(Assert::isInt(Assert::value()), Assert::greaterThan(Assert::value(), 0)),
             ['type' => 'integer', 'exclusiveMinimum' => 0],
         ];
 
         yield 'a number may be an integer' => [
-            static fn(): Rule => Assert::all(Assert::greaterThan(Assert::value(), 0), Assert::isInteger(Assert::value())),
+            static fn(): Rule => Assert::all(Assert::greaterThan(Assert::value(), 0), Assert::isInt(Assert::value())),
             ['type' => 'integer', 'exclusiveMinimum' => 0],
         ];
 
         yield 'types no value has' => [
-            static fn(): Rule => Assert::all(Assert::isString(Assert::value()), Assert::isInteger(Assert::value())),
+            static fn(): Rule => Assert::all(Assert::isString(Assert::value()), Assert::isInt(Assert::value())),
             ['not' => []],
         ];
 
@@ -274,7 +274,7 @@ final class SchemaExporterTest extends TestCase
         ];
 
         yield 'a list not empty' => [
-            static fn(): Rule => Assert::all(Assert::not(Assert::empty(Assert::value())), Assert::each(Assert::value(), Assert::isInteger(Assert::value()))),
+            static fn(): Rule => Assert::all(Assert::not(Assert::empty(Assert::value())), Assert::each(Assert::value(), Assert::isInt(Assert::value()))),
             ['type' => 'array', 'items' => ['type' => 'integer'], 'minItems' => 1],
         ];
 
@@ -348,7 +348,7 @@ final class SchemaExporterTest extends TestCase
         ];
 
         yield 'null not among the types' => [
-            static fn(): Rule => Assert::all(Assert::isInteger(Assert::value()), Assert::in(Assert::value(), [1, null])),
+            static fn(): Rule => Assert::all(Assert::isInt(Assert::value()), Assert::in(Assert::value(), [1, null])),
             ['type' => 'integer', 'const' => 1],
         ];
 
@@ -572,7 +572,7 @@ final class SchemaExporterTest extends TestCase
         yield 'a multiple' => [static fn(): Rule => Assert::multipleOf(Assert::value(), 0.5), ['type' => 'number', 'multipleOf' => 0.5]];
 
         yield 'a multiple of an integer' => [
-            static fn(): Rule => Assert::all(Assert::isInteger(Assert::value()), Assert::multipleOf(Assert::value(), 2)),
+            static fn(): Rule => Assert::all(Assert::isInt(Assert::value()), Assert::multipleOf(Assert::value(), 2)),
             ['type' => 'integer', 'multipleOf' => 2],
         ];
 
@@ -692,12 +692,12 @@ final class SchemaExporterTest extends TestCase
         // chains
 
         yield 'an optional key' => [
-            static fn(): Rule => Assert::key('age')->optional()->isInteger(),
+            static fn(): Rule => Assert::key('age')->optional()->isInt(),
             self::object(['age' => ['type' => 'integer']]),
         ];
 
         yield 'a nullable key' => [
-            static fn(): Rule => Assert::key('age')->nullable()->isInteger(),
+            static fn(): Rule => Assert::key('age')->nullable()->isInt(),
             self::object(['age' => ['type' => ['integer', 'null']]]),
         ];
 
@@ -707,7 +707,7 @@ final class SchemaExporterTest extends TestCase
         ];
 
         yield 'a nullable key of no type' => [
-            static fn(): Rule => Assert::key('age')->nullable()->isString()->isInteger(),
+            static fn(): Rule => Assert::key('age')->nullable()->isString()->isInt(),
             self::object(['age' => ['type' => 'null']]),
         ];
 
@@ -809,13 +809,13 @@ final class SchemaExporterTest extends TestCase
         ];
 
         yield 'any of' => [
-            static fn(): Rule => Assert::any(Assert::isString(Assert::value()), Assert::isInteger(Assert::value())),
+            static fn(): Rule => Assert::any(Assert::isString(Assert::value()), Assert::isInt(Assert::value())),
             ['anyOf' => [['type' => 'string'], ['type' => 'integer']]],
         ];
 
         yield 'any of, twice' => [
             static fn(): Rule => Assert::all(
-                Assert::any(Assert::isString(Assert::value()), Assert::isInteger(Assert::value())),
+                Assert::any(Assert::isString(Assert::value()), Assert::isInt(Assert::value())),
                 Assert::any(Assert::isBool(Assert::value())),
             ),
             ['anyOf' => [['type' => 'string'], ['type' => 'integer']], 'allOf' => [['anyOf' => [['type' => 'boolean']]]]],
@@ -877,7 +877,7 @@ final class SchemaExporterTest extends TestCase
         ];
 
         yield 'when, with values' => [
-            static fn(): Rule => Assert::all(Assert::in(Assert::value(), [1, 2]), Assert::when(Assert::equal(Assert::value(), 1), Assert::isInteger(Assert::value()))),
+            static fn(): Rule => Assert::all(Assert::in(Assert::value(), [1, 2]), Assert::when(Assert::equal(Assert::value(), 1), Assert::isInt(Assert::value()))),
             [
                 'allOf' => [['type' => 'integer', 'enum' => [1, 2]]],
                 'if' => ['type' => 'integer', 'const' => 1],
@@ -959,7 +959,7 @@ final class SchemaExporterTest extends TestCase
         yield 'keys of strings, values of a map' => [
             static fn(): Rule => Assert::key('roles')->rule(Assert::all(
                 Assert::eachKey(Assert::ref('roles'), Assert::that(Assert::value())->isString()->length()->lessThanOrEqual(5)),
-                Assert::each(Assert::ref('roles'), Assert::isInteger(Assert::value())),
+                Assert::each(Assert::ref('roles'), Assert::isInt(Assert::value())),
             )),
             self::object(['roles' => [
                 'type' => 'object',
@@ -978,7 +978,7 @@ final class SchemaExporterTest extends TestCase
         ];
 
         yield 'keys of integers' => [
-            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::isInteger(Assert::value())),
+            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::isInt(Assert::value())),
             ['type' => 'object', 'propertyNames' => ['type' => 'string', 'pattern' => '^(?:0|-?[1-9][0-9]*)$']],
         ];
 
@@ -999,19 +999,19 @@ final class SchemaExporterTest extends TestCase
         ];
 
         yield 'keys of integers in bounds' => [
-            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::that(Assert::value())->isInteger()->greaterThan(0)),
+            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::that(Assert::value())->isInt()->greaterThan(0)),
             [],
             [['*', 'eachKey', 'a key of JSON is a string, and only an integer key is a pattern of it']],
         ];
 
         yield 'keys of integers, a maximum' => [
-            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::that(Assert::value())->isInteger()->lessThan(9)),
+            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::that(Assert::value())->isInt()->lessThan(9)),
             [],
             [['*', 'eachKey', 'a key of JSON is a string, and only an integer key is a pattern of it']],
         ];
 
         yield 'keys of integers, a multiple' => [
-            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::that(Assert::value())->isInteger()->multipleOf(2)),
+            static fn(): Rule => Assert::eachKey(Assert::value(), Assert::that(Assert::value())->isInt()->multipleOf(2)),
             [],
             [['*', 'eachKey', 'a key of JSON is a string, and only an integer key is a pattern of it']],
         ];

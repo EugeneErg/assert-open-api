@@ -77,7 +77,7 @@ final class ClassPrinterTest extends TestCase
                         ->rule(
                             Assert::all(
                                 Assert::key('name')->exists()->isString(),
-                                Assert::key('age')->optional()->isInteger(),
+                                Assert::key('age')->optional()->isInt(),
                             ),
                         );
                 }
@@ -138,7 +138,7 @@ final class ClassPrinterTest extends TestCase
                  */
                 public static function schema(): Rule
                 {
-                    return Assert::isInteger(Assert::value());
+                    return Assert::isInt(Assert::value());
                 }
             }
 

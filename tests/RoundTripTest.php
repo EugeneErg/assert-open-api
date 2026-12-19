@@ -52,14 +52,14 @@ final class RoundTripTest extends TestCase
             Assert::keys(Assert::value(), ['name', 'email'], ['age', 'tags', 'role', 'scores', 'ids']),
             Assert::key('name')->isString()->length()->between(1, 50),
             Assert::key('email')->email(),
-            Assert::key('age')->optional()->isInteger()->greaterThanOrEqual(18),
+            Assert::key('age')->optional()->isInt()->greaterThanOrEqual(18),
             Assert::key('tags')->optional()->each(Assert::isString(Assert::value())),
             Assert::key('role')->nullable()->in(['admin', 'user']),
             Assert::key('scores')->optional()->rule(Assert::all(
                 Assert::eachKey(Assert::ref('scores'), Assert::that(Assert::value())->isString()->length()->lessThanOrEqual(3)),
-                Assert::each(Assert::ref('scores'), Assert::isInteger(Assert::value())),
+                Assert::each(Assert::ref('scores'), Assert::isInt(Assert::value())),
             )),
-            Assert::key('ids')->optional()->rule(Assert::eachKey(Assert::ref('ids'), Assert::isInteger(Assert::value()))),
+            Assert::key('ids')->optional()->rule(Assert::eachKey(Assert::ref('ids'), Assert::isInt(Assert::value()))),
         );
         $openapi = new Openapi(
             info: new Info('test', '1'),

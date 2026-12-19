@@ -14,7 +14,7 @@ $rule = Assert::all(
     Assert::keys(Assert::value(), ['name', 'email'], ['age', 'tags', 'role']),
     Assert::key('name')->isString()->length()->between(1, 50),
     Assert::key('email')->email(),
-    Assert::key('age')->optional()->isInteger()->greaterThanOrEqual(18),
+    Assert::key('age')->optional()->isInt()->greaterThanOrEqual(18),
     Assert::key('tags')->optional()->each(Assert::isString(Assert::value())),
     Assert::key('role')->nullable()->in(['admin', 'user']),
 );
@@ -46,7 +46,7 @@ The schema, put into a document of eugene-erg/open-api, comes out as OpenAPI 3.0
 
 | Assert | Schema |
 | --- | --- |
-| `isString`, `isInteger`, `isFloat`, `isBool`, `isNull`, `isArray`, `type('int\|null')` | `type`; an array is an array or an object, decided by `each` or by its keys |
+| `isString`, `isInt`, `isFloat`, `isBool`, `isNull`, `isArray`, `type('int\|null')` | `type`; an array is an array or an object, decided by `each` or by its keys |
 | `lessThan`, `greaterThanOrEqual`, `between` | `minimum`, `exclusiveMaximum`... |
 | the same on `length()` / `count()` | `minLength`, `maxItems`, `minProperties`... |
 | `notEmpty` | `minLength: 1`, `minItems: 1`, `minProperties: 1` |
