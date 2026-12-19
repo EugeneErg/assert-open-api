@@ -34,7 +34,7 @@ final readonly class RulePrinter
     /** the methods that check one type, by the name of the type */
     private const array TYPES = [
         'string' => 'isString',
-        'int' => 'isInteger',
+        'int' => 'isInt',
         'float' => 'isFloat',
         'bool' => 'isBool',
         'null' => 'isNull',
@@ -63,7 +63,7 @@ final readonly class RulePrinter
 
     /** predicates with a method of the same name and no options */
     private const array PLAIN = [
-        'exists', 'empty', 'uuid', 'isRegularExpression', 'regex',
+        'exists', 'empty', 'uuid', 'isRegex', 'regex',
         'lessThan', 'lessThanOrEqual', 'greaterThan', 'greaterThanOrEqual',
         'hostname', 'uri', 'uriReference', 'date', 'dateTime', 'time', 'duration', 'jsonPointer', 'json', 'base64', 'ulid',
         'macAddress', 'timezone', 'digits', 'lowercase', 'uppercase', 'blank', 'slug', 'hexColor', 'semver',
@@ -114,7 +114,7 @@ final readonly class RulePrinter
     }
 
     /**
-     * A chain as it is written: Assert::key('age')->optional()->isInteger().
+     * A chain as it is written: Assert::key('age')->optional()->isInt().
      */
     private static function chain(Chain $chain): Code
     {

@@ -52,7 +52,7 @@ final class RulePrinterTest extends TestCase
 
         yield 'isString' => [static fn(): Rule => Assert::isString(Assert::value()), 'Assert::isString(Assert::value())'];
 
-        yield 'isInteger' => [static fn(): Rule => Assert::isInteger(Assert::value()), 'Assert::isInteger(Assert::value())'];
+        yield 'isInt' => [static fn(): Rule => Assert::isInt(Assert::value()), 'Assert::isInt(Assert::value())'];
 
         yield 'isFloat' => [static fn(): Rule => Assert::isFloat(Assert::value()), 'Assert::isFloat(Assert::value())'];
 
@@ -116,7 +116,7 @@ final class RulePrinterTest extends TestCase
 
         yield 'a pattern' => [static fn(): Rule => Assert::regex(Assert::value(), '/^a\d$/'), "Assert::regex(Assert::value(), '/^a\\\\d\$/')"];
 
-        yield 'a regular expression' => [static fn(): Rule => Assert::isRegularExpression(Assert::value()), 'Assert::isRegularExpression(Assert::value())'];
+        yield 'a regular expression' => [static fn(): Rule => Assert::isRegex(Assert::value()), 'Assert::isRegex(Assert::value())'];
 
         yield 'hostname' => [static fn(): Rule => Assert::hostname(Assert::value()), 'Assert::hostname(Assert::value())'];
 
@@ -282,7 +282,7 @@ final class RulePrinterTest extends TestCase
             "Assert::key('a', 0)->optional()->nullable()->isString()->length()->between(1, 2)",
         ];
 
-        yield 'a chain over a value given' => [static fn(): Rule => Assert::that(5)->isInteger(), 'Assert::that(5)->isInteger()'];
+        yield 'a chain over a value given' => [static fn(): Rule => Assert::that(5)->isInt(), 'Assert::that(5)->isInt()'];
 
         yield 'a chain over the parent' => [static fn(): Rule => Assert::that(Assert::parent())->isString(), 'Assert::that(Assert::parent())->isString()'];
 
@@ -421,13 +421,13 @@ final class RulePrinterTest extends TestCase
         ];
 
         yield 'a long call without arguments in a chain' => [
-            static fn(): Rule => Assert::key('a_long_key_name_to_make_the_line_long')->optional()->nullable()->isString()->isRegularExpression(),
+            static fn(): Rule => Assert::key('a_long_key_name_to_make_the_line_long_enough')->optional()->nullable()->isString()->isRegex(),
             <<<'PHP'
-                Assert::key('a_long_key_name_to_make_the_line_long')
+                Assert::key('a_long_key_name_to_make_the_line_long_enough')
                     ->optional()
                     ->nullable()
                     ->isString()
-                    ->isRegularExpression()
+                    ->isRegex()
                 PHP,
         ];
 
