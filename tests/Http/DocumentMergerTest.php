@@ -34,6 +34,7 @@ use EugeneErg\OpenApi\Version;
 use JsonException;
 use EugeneErg\AssertOpenApi\FieldDoc;
 use EugeneErg\AssertOpenApi\Http\Docblock;
+use EugeneErg\AssertOpenApi\DefaultValue;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -65,6 +66,7 @@ use stdClass;
 #[UsesClass(Shape::class)]
 #[UsesClass(Unexpressed::class)]
 #[UsesClass(FieldDoc::class)]
+#[UsesClass(DefaultValue::class)]
 #[UsesClass(Docblock::class)]
 final class DocumentMergerTest extends TestCase
 {

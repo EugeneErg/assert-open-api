@@ -35,6 +35,7 @@ use EugeneErg\OpenApi\Version;
 use JsonException;
 use EugeneErg\AssertOpenApi\FieldDoc;
 use EugeneErg\AssertOpenApi\Http\Docblock;
+use EugeneErg\AssertOpenApi\DefaultValue;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -51,6 +52,7 @@ use stdClass;
 #[CoversClass(Scope::class)]
 #[CoversClass(Shape::class)]
 #[UsesClass(FieldDoc::class)]
+#[UsesClass(DefaultValue::class)]
 #[UsesClass(Docblock::class)]
 #[CoversClass(SchemaBuilder::class)]
 #[CoversClass(Export::class)]
@@ -75,7 +77,7 @@ final class ClassesTest extends TestCase
                 'properties' => [
                     'sku' => ['type' => 'string', 'pattern' => '^[A-Z0-9\-]+(?=\n?$)'],
                     'qty' => ['type' => 'integer', 'minimum' => 0, 'exclusiveMinimum' => true],
-                    'limit' => ['type' => 'integer', 'maximum' => 1000],
+                    'limit' => ['type' => 'integer', 'default' => 100, 'maximum' => 1000],
                 ],
                 'required' => ['sku', 'qty'],
             ],
@@ -124,7 +126,7 @@ final class ClassesTest extends TestCase
                 'type' => 'object',
                 'properties' => [
                     'name' => ['type' => 'string', 'pattern' => '\S'],
-                    'children' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Category']],
+                    'children' => ['type' => 'array', 'default' => [], 'items' => ['$ref' => '#/components/schemas/Category']],
                 ],
                 'required' => ['name'],
             ],

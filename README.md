@@ -334,6 +334,9 @@ $document->notes;        // the rules said that are worth a second look: ReDoS, 
   field, of the parameter for a field of the path, the query, the headers or the cookies, and of the body for a field
   of `#[Body]`. The PHPDoc of the class stays out: it speaks to those who work on the class. What a reader of the API
   should not see belongs in a comment `//`, not in the PHPDoc of a field.
+- **The default of a field** of the class is its `default`: `public int $page = 1` is `"default": 1`, a case of an enum
+  its value, a list or a map what is in it. `null` is not written, as `nullable` says it already, nor an object, nor a
+  value the type or the `#[In]` of the field refuses.
 - **summary** and **description** are the route's, which an adapter takes from the PHPDoc of the action: its first
   line and the rest.
 - **The operationId** is the name of the route; when one name makes several operations, the method is added to

@@ -64,6 +64,7 @@ use JsonException;
 use LogicException;
 use EugeneErg\AssertOpenApi\FieldDoc;
 use EugeneErg\AssertOpenApi\Http\Docblock;
+use EugeneErg\AssertOpenApi\DefaultValue;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -93,6 +94,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(Unexpressed::class)]
 #[CoversClass(Remarks::class)]
 #[CoversClass(FieldDoc::class)]
+#[UsesClass(DefaultValue::class)]
 #[UsesClass(Docblock::class)]
 #[CoversClass(EcmaPattern::class)]
 #[CoversClass(Note::class)]

@@ -24,6 +24,14 @@ use EugeneErg\OpenApi\Components\Schemas\String\EnumSchema as StringEnum;
 use EugeneErg\OpenApi\Components\Schemas\String\Schema as StringSchema;
 use EugeneErg\OpenApi\Components\Schemas\String\Strings;
 use EugeneErg\OpenApi\Components\Schemas\String\Value as StringValue;
+use EugeneErg\OpenApi\Components\Schemas\Integer\Value as IntegerValue;
+use EugeneErg\OpenApi\Components\Schemas\Number\Value as NumberValue;
+use EugeneErg\OpenApi\Components\Schemas\Boolean\Value as BooleanValue;
+use EugeneErg\OpenApi\Components\Schemas\Array\Value as ArrayValue;
+use EugeneErg\OpenApi\Components\Schemas\Array\OpenapiArray;
+use EugeneErg\OpenApi\Components\Schemas\Object\Value as ObjectValue;
+use EugeneErg\OpenApi\Components\Schemas\Object\OpenapiObject;
+use EugeneErg\OpenApi\Components\Schemas\Untyped\Value as UntypedValue;
 use EugeneErg\RegularExpression\Generation\StringGenerator;
 use EugeneErg\RegularExpression\RegularExpressionException;
 use EugeneErg\OpenApi\Components\Schemas\Untyped\EnumSchema as UntypedEnum;
@@ -134,11 +142,13 @@ final class SchemaBuilder
 
         // of several types, the schema around the alternatives has the description
         $description = $composed ? $shape->description : null;
+        $default = $composed ? $shape->default : null;
 
         return match ($type) {
             'string' => $length === null ? self::never() : new StringSchema(
                 description: $description,
                 nullable: $nullable,
+                default: \is_string($default) ? new StringValue($default) : null,
                 anyOf: $anyOf,
                 allOf: $allOf,
                 not: $not,
@@ -156,6 +166,7 @@ final class SchemaBuilder
             'integer' => new IntegerSchema(
                 description: $description,
                 nullable: $nullable,
+                default: \is_int($default) ? new IntegerValue($default) : null,
                 anyOf: $anyOf,
                 allOf: $allOf,
                 not: $not,
@@ -171,6 +182,7 @@ final class SchemaBuilder
             'number' => new NumberSchema(
                 description: $description,
                 nullable: $nullable,
+                default: \is_int($default) || \is_float($default) ? new NumberValue($default) : null,
                 anyOf: $anyOf,
                 allOf: $allOf,
                 not: $not,
@@ -183,11 +195,12 @@ final class SchemaBuilder
                 then: $then,
                 else: $else,
             ),
-            'boolean' => new BooleanSchema(description: $description, nullable: $nullable, anyOf: $anyOf, allOf: $allOf, not: $not, if: $if, then: $then, else: $else),
+            'boolean' => new BooleanSchema(description: $description, nullable: $nullable, default: \is_bool($default) ? new BooleanValue($default) : null, anyOf: $anyOf, allOf: $allOf, not: $not, if: $if, then: $then, else: $else),
             'array' => $count === null ? self::never() : new ArraySchema(
                 items: $shape->items === null ? null : $this->build($shape->items),
                 description: $description,
                 nullable: $nullable,
+                default: $default instanceof OpenapiArray ? new ArrayValue($default) : null,
                 anyOf: $anyOf,
                 allOf: $allOf,
                 not: $not,
@@ -203,6 +216,7 @@ final class SchemaBuilder
                 properties: $this->properties($shape),
                 description: $description,
                 nullable: $nullable,
+                default: self::map($default),
                 anyOf: $anyOf,
                 allOf: $allOf,
                 not: $not,
@@ -251,6 +265,18 @@ final class SchemaBuilder
     private static function inner(Shape $shape): ?string
     {
         return self::isComposed($shape) ? null : $shape->description;
+    }
+
+    /**
+     * The default of an object: an empty array of PHP is an empty list and an empty map alike.
+     */
+    private static function map(mixed $default): ?ObjectValue
+    {
+        if ($default instanceof OpenapiArray && $default->items === []) {
+            return new ObjectValue(new OpenapiObject());
+        }
+
+        return $default instanceof OpenapiObject ? new ObjectValue($default) : null;
     }
 
     private static function value(?string $example): ?StringValue
@@ -320,14 +346,16 @@ final class SchemaBuilder
         }
 
         $description = self::inner($shape);
+        // one the rules refuse is no value of the enum
+        $default = !self::isComposed($shape) && \in_array($shape->default, $values, true) ? $shape->default : null;
 
         return match ($values) {
             [] => $nullable ? new NullSchema(description: $description) : self::never(),
-            $strings => new StringEnum(new Strings(...$strings), description: $description, nullable: $nullable),
-            $integers => new IntegerEnum(new Integers(...$integers), description: $description, nullable: $nullable),
-            $numbers => new NumberEnum(new Numbers(...$numbers), description: $description, nullable: $nullable),
-            $booleans => \count($booleans) === 1 ? new BooleanEnum($booleans[0], description: $description, nullable: $nullable) : new BooleanSchema(description: $description, nullable: $nullable),
-            default => new UntypedEnum(new Values(...$values), description: $description, nullable: $nullable),
+            $strings => new StringEnum(new Strings(...$strings), description: $description, nullable: $nullable, default: \is_string($default) ? new StringValue($default) : null),
+            $integers => new IntegerEnum(new Integers(...$integers), description: $description, nullable: $nullable, default: \is_int($default) ? new IntegerValue($default) : null),
+            $numbers => new NumberEnum(new Numbers(...$numbers), description: $description, nullable: $nullable, default: \is_int($default) || \is_float($default) ? new NumberValue($default) : null),
+            $booleans => \count($booleans) === 1 ? new BooleanEnum($booleans[0], description: $description, nullable: $nullable, default: \is_bool($default) ? new BooleanValue($default) : null) : new BooleanSchema(description: $description, nullable: $nullable, default: \is_bool($default) ? new BooleanValue($default) : null),
+            default => new UntypedEnum(new Values(...$values), description: $description, nullable: $nullable, default: \is_scalar($default) ? new UntypedValue($default) : null),
         };
     }
 
@@ -358,8 +386,11 @@ final class SchemaBuilder
             ? [$alternatives, $schema]
             : [$types, $alternatives === null ? null : new UntypedSchema(anyOf: $alternatives)];
 
+        $outer = $schema === null || self::isComposed($shape);
+
         return new UntypedSchema(
-            description: $schema === null || self::isComposed($shape) ? $shape->description : null,
+            description: $outer ? $shape->description : null,
+            default: $outer && $shape->default !== null ? new UntypedValue($shape->default) : null,
             // a format of a shape without a type: one more format of a string, or an alternative of one
             format: $shape->types === null ? $shape->format : null,
             anyOf: $anyOf,
