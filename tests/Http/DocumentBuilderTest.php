@@ -512,6 +512,7 @@ final class DocumentBuilderTest extends TestCase
                     'etag' => [
                         'schema' => ['type' => 'string', 'default' => ''],
                     ],
+                    'X-Trace' => ['schema' => []],
                     'Set-Cookie' => [
                         'description' => 'Sets the cookies: session, seen.',
                         'schema' => ['type' => 'string'],
@@ -544,6 +545,31 @@ final class DocumentBuilderTest extends TestCase
                 new ResponseDescription(200, Created::class, 'application/json'),
                 new ResponseDescription(200, Created::class, 'application/xml'),
                 new ResponseDescription(200, Queued::class, 'application/json'),
+            ])[200] ?? null,
+        );
+    }
+
+    /**
+     * A class of headers alone adds no body to those of the others, in its media type or another.
+     *
+     * @throws JsonException
+     */
+    public function testWritesTheHeadersOfClassesWithoutABody(): void
+    {
+        self::assertSame(
+            [
+                'description' => 'OK',
+                'headers' => [
+                    'Location' => ['description' => 'Where it is now.', 'schema' => ['type' => 'string']],
+                    'Retry-After' => ['description' => 'A date, or seconds.', 'schema' => ['type' => 'string']],
+                    'X-Trace' => ['schema' => []],
+                ],
+                'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Line']]],
+            ],
+            self::responses([
+                new ResponseDescription(200, Moved::class, 'application/json'),
+                new ResponseDescription(200, Line::class, 'application/json'),
+                new ResponseDescription(200, Queued::class, 'application/xml'),
             ])[200] ?? null,
         );
     }
