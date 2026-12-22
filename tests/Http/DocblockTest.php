@@ -56,6 +56,7 @@ final class DocblockTest extends TestCase
     public function testTags(): void
     {
         self::assertSame([], Docblock::tags(false, 'var'));
+        self::assertSame([], Docblock::tags('/** Text. */', 'var'));
         self::assertSame([], Docblock::tags("/**\n * Text\n * of lines.\n */", 'var'));
         self::assertSame(
             ['int one, its second line', 'string two'],
