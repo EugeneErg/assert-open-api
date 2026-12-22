@@ -400,3 +400,7 @@ $merged->warnings;  // what the merge had to decide
 ```bash
 composer check   # php-cs-fixer, PHPStan (level max + strict rules), PHPUnit, Infection (100% MSI)
 ```
+
+## License
+
+[MIT](LICENSE)
