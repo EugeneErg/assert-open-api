@@ -33,6 +33,9 @@ use EugeneErg\OpenApi\Info;
 use EugeneErg\OpenApi\Openapi;
 use EugeneErg\OpenApi\Version;
 use JsonException;
+use EugeneErg\AssertOpenApi\FieldDoc;
+use EugeneErg\AssertOpenApi\Http\Docblock;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -47,6 +50,8 @@ use stdClass;
 #[CoversClass(Collector::class)]
 #[CoversClass(Scope::class)]
 #[CoversClass(Shape::class)]
+#[UsesClass(FieldDoc::class)]
+#[UsesClass(Docblock::class)]
 #[CoversClass(SchemaBuilder::class)]
 #[CoversClass(Export::class)]
 #[CoversClass(Unexpressed::class)]

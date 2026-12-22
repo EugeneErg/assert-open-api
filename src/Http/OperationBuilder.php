@@ -7,6 +7,7 @@ namespace EugeneErg\AssertOpenApi\Http;
 use EugeneErg\AssertOpenApi\Unexpressed;
 use EugeneErg\AssertOpenApi\Note;
 use EugeneErg\AssertOpenApi\EcmaPattern;
+use EugeneErg\AssertOpenApi\FieldDoc;
 use EugeneErg\AssertHttp\Attributes\Body;
 use EugeneErg\AssertHttp\Attributes\Cookie;
 use EugeneErg\AssertHttp\Attributes\Header;
@@ -154,6 +155,7 @@ final readonly class OperationBuilder
             $properties = $schema instanceof ObjectSchema ? $schema->properties->items : [];
             $body = [];
             $whole = null;
+            $description = null;
 
             foreach (Fields::of($class) as [$key, $member]) {
                 // a field the schema does not describe is any value
@@ -166,12 +168,14 @@ final readonly class OperationBuilder
                     $paths[$name] = new PathParameter(
                         schema: $this->required($property->schema, $route, $name),
                         explode: $location->explode,
+                        description: FieldDoc::of($class, $member),
                         style: PathStyle::from($location->style->value),
                     );
                 } elseif ($location instanceof Query) {
                     $queries[$name] = new QueryParameter(
                         schema: $property->schema,
                         explode: $location->explode,
+                        description: FieldDoc::of($class, $member),
                         required: $property->required,
                         style: QueryStyle::from($location->style->value),
                     );
@@ -182,23 +186,26 @@ final readonly class OperationBuilder
                     $headers[$name] = new HeaderParameter(
                         schema: $property->schema,
                         explode: $location->explode,
+                        description: FieldDoc::of($class, $member),
                         required: $property->required,
                     );
                 } elseif ($location instanceof Cookie) {
                     $cookies[$name] = new CookieParameter(
                         schema: $property->schema,
                         explode: $location->explode,
+                        description: FieldDoc::of($class, $member),
                         required: $property->required,
                         style: CookieStyle::from($location->style->value),
                     );
                 } elseif ($member->getAttributes(Body::class) !== []) {
                     $whole = $property;
+                    $description = FieldDoc::of($class, $member);
                 } else {
                     $body[$key] = $property;
                 }
             }
 
-            $requestBody = $this->body($schema, \count($body) === \count(Fields::of($class)), $whole, $body, $route->consumes);
+            $requestBody = $this->body($schema, \count($body) === \count(Fields::of($class)), $whole, $body, $route->consumes, $description);
         }
 
         // a variable of the path the request class does not describe is a string, of the pattern it requires
@@ -222,11 +229,12 @@ final readonly class OperationBuilder
     }
 
     /**
-     * @param bool                       $all      whether the fields are all the fields of the class
+     * @param bool                       $all         whether the fields are all the fields of the class
      * @param array<array-key, Property> $fields
      * @param list<string>               $consumes
+     * @param null|string                $description of the field that is the whole body
      */
-    private function body(AbstractSchema $schema, bool $all, ?Property $whole, array $fields, array $consumes): ?RequestBody
+    private function body(AbstractSchema $schema, bool $all, ?Property $whole, array $fields, array $consumes, ?string $description): ?RequestBody
     {
         if ($whole !== null) {
             $bodySchema = $whole->schema;
@@ -250,7 +258,7 @@ final readonly class OperationBuilder
             $contents[$mediaType] = new Content(schema: $bodySchema);
         }
 
-        return new RequestBody(content: new Contents(...$contents), required: $required);
+        return new RequestBody(content: new Contents(...$contents), description: $description, required: $required);
     }
 
     private static function location(ReflectionParameter|ReflectionProperty $member): ?Location

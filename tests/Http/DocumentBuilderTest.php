@@ -25,6 +25,7 @@ use EugeneErg\AssertOpenApi\SchemaName;
 use EugeneErg\AssertOpenApi\SchemaRegistry;
 use EugeneErg\AssertOpenApi\Scope;
 use EugeneErg\AssertOpenApi\Shape;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\DescribedRequest;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\CreateOrder;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\OrderView;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\RenameShop;
@@ -61,6 +62,8 @@ use EugeneErg\OpenApi\Servers\Server;
 use EugeneErg\OpenApi\Version;
 use JsonException;
 use LogicException;
+use EugeneErg\AssertOpenApi\FieldDoc;
+use EugeneErg\AssertOpenApi\Http\Docblock;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -89,6 +92,8 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(Shape::class)]
 #[UsesClass(Unexpressed::class)]
 #[CoversClass(Remarks::class)]
+#[CoversClass(FieldDoc::class)]
+#[UsesClass(Docblock::class)]
 #[CoversClass(EcmaPattern::class)]
 #[CoversClass(Note::class)]
 final class DocumentBuilderTest extends TestCase
@@ -330,6 +335,29 @@ final class DocumentBuilderTest extends TestCase
             self::json((new DocumentBuilder(new Info('Shop', '1'), version: Version::V304, examples: true))->build($routes)),
         );
         self::assertStringNotContainsString('"example', self::json((new DocumentBuilder(new Info('Shop', '1')))->build($routes)));
+    }
+
+    /**
+     * The PHPDoc of a field is the description of its parameter, or of the body the field is the whole of.
+     *
+     * @throws JsonException
+     */
+    public function testDescribesTheParametersAndTheBody(): void
+    {
+        $json = self::json((new DocumentBuilder(new Info('Shop', '1')))->build([
+            new RouteDescription('/orders/{id}', ['put'], request: DescribedRequest::class),
+        ]));
+
+        foreach ([
+            '"description":"The shop.","schema":{"type":"string"},"name":"X-Shop"',
+            '"description":"The visit.","schema":{"type":"string"},"explode":false,"name":"visit"',
+            '"description":"The order.","schema":{"type":"integer"},"name":"id"',
+            '"description":"The page.","schema":{"type":"integer"},"name":"page"',
+            '"schema":{"$ref":"#/components/schemas/Line"}}},"required":true,"description":"The line to add."}',
+        ] as $part) {
+            self::assertStringContainsString($part, $json);
+        }
+
     }
 
     public function testListsWhatTheSchemasCouldNotSay(): void

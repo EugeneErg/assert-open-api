@@ -34,6 +34,10 @@ use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Line as PatternedLine;
 use EugeneErg\OpenApi\Components\Schemas\String\Schema as StringSchema;
 use EugeneErg\AssertOpenApi\EcmaPattern;
 use EugeneErg\AssertOpenApi\Note;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Described;
+use EugeneErg\OpenApi\Components\Schemas\Object\Property;
+use EugeneErg\AssertOpenApi\FieldDoc;
+use EugeneErg\AssertOpenApi\Http\Docblock;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -50,6 +54,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(SchemaBuilder::class)]
 #[UsesClass(Scope::class)]
 #[CoversClass(Shape::class)]
+#[CoversClass(FieldDoc::class)]
+#[UsesClass(Docblock::class)]
 #[UsesClass(Unexpressed::class)]
 #[UsesClass(EcmaPattern::class)]
 #[UsesClass(Note::class)]
@@ -70,6 +76,51 @@ final class SchemaRegistryTest extends TestCase
         self::assertSame(['Order' => $order, 'Line' => $line], $registry->components);
         self::assertSame([Order::class => $order, Line::class => $line], $registry->schemas);
         self::assertSame([], $registry->unexpressed);
+    }
+
+    /**
+     * The description of a field is on its schema; of several types or parts, on the schema around them; of a class,
+     * around the reference, which has no siblings in 3.0.
+     *
+     * @throws JsonException
+     */
+    public function testDescribesTheFields(): void
+    {
+        $schema = (new SchemaRegistry([Described::class]))->schemaOf(Described::class);
+        self::assertInstanceOf(ObjectSchema::class, $schema);
+        self::assertNull($schema->description);
+
+        $descriptions = array_map(static fn(Property $property): ?string => $property->schema->description, $schema->properties->items);
+
+        self::assertSame([
+            'city' => "The city of the shop.\n\nAs the post\nwrites it.",
+            'code' => 'its code',
+            'first' => 'the line sold first',
+            // a parameter of the path has its description itself
+            'id' => null,
+            'line' => 'the line sold most',
+            'mixed' => 'Of an empty string too.',
+            'name' => 'the name of the shop, as its sign has it',
+            'online' => 'Whether it sells online.',
+            'phone' => 'The phone, for the couriers.',
+            'plain' => null,
+            'rating' => 'Out of five.',
+            'stock' => 'the stock, by the code of the goods',
+            'undocumented' => null,
+            'weight' => 'Of whole kilograms.',
+        ], self::sorted(array_diff_key($descriptions, ['kind' => 0, 'status' => 0, 'nothing' => 0])));
+
+        self::assertSame(
+            [
+                'code' => '{"description":"its code","anyOf":[{"type":"string"},{"type":"integer"}]}',
+                'first' => '{"description":"the line sold first","allOf":[{"$ref":"#/components/schemas/Line"}]}',
+                'line' => '{"description":"the line sold most","anyOf":[{"$ref":"#/components/schemas/Line"},{"type":"null"}]}',
+                'kind' => '{"description":"The kind.","allOf":[{"type":"string","enum":["a","b"]},{"type":"string","pattern":"[a-z]$"}]}',
+                'nothing' => '{"type":"null","description":"Of the old API."}',
+                'status' => '{"type":"string","description":"whether it is open","enum":["new","paid"]}',
+            ],
+            self::written(['code', 'first', 'line', 'kind', 'nothing', 'status']),
+        );
     }
 
     /**
@@ -248,5 +299,45 @@ final class SchemaRegistryTest extends TestCase
         $this->expectExceptionMessage('The class ' . Node::class . ' is not one of the registry, nor held by one of them.');
 
         (new SchemaRegistry([Order::class]))->schemaOf(Node::class);
+    }
+
+    /**
+     * @param array<array-key, ?string> $values
+     *
+     * @return array<array-key, ?string>
+     */
+    private static function sorted(array $values): array
+    {
+        ksort($values);
+
+        return $values;
+    }
+
+    /**
+     * The schemas of the fields as the document has them.
+     *
+     * @param list<string> $keys
+     *
+     * @return array<string, string>
+     *
+     * @throws JsonException
+     */
+    private static function written(array $keys): array
+    {
+        $registry = new SchemaRegistry([Described::class]);
+        $document = (new Builder(...['a' => new Openapi(
+            version: Version::V310,
+            info: new Info('Shop', '1'),
+            components: new Components(schemas: Schemas::fromArray($registry->components)),
+        )]))->prepareToSave()['a'] ?? null;
+        $document = json_decode(json_encode($document, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
+        $written = [];
+
+        foreach ($keys as $key) {
+            // @phpstan-ignore-next-line
+            $written[$key] = json_encode($document->components->schemas->Described->properties->{$key}, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        }
+
+        return $written;
     }
 }
