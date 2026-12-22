@@ -245,7 +245,10 @@ final readonly class OperationBuilder
             // the class itself when all of it is the body, so the body refers to its component
             $bodySchema = $all
                 ? $schema
-                : new ObjectSchema(properties: Properties::fromArray($fields));
+                : new ObjectSchema(
+                    additionalProperties: !$schema instanceof ObjectSchema || $schema->additionalProperties !== false,
+                    properties: Properties::fromArray($fields),
+                );
             $required = array_filter($fields, static fn(Property $field): bool => $field->required) !== [];
         }
 

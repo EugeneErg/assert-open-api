@@ -32,6 +32,7 @@ use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\RenameShop;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\ReplaceNote;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\SearchOrders;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\ShowOrder;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\PatchOrder;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\UpdateOrder;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\Upload;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\CookieStyled;
@@ -148,6 +149,26 @@ final class DocumentBuilderTest extends TestCase
             $json,
         );
         self::assertStringNotContainsString('UpdateOrder', $json);
+    }
+
+    /**
+     * A class that refuses other keys says so of the body, when only some of its fields are there too.
+     *
+     * @throws JsonException
+     */
+    public function testWritesABodyOfNoOtherKeys(): void
+    {
+        $json = self::json((new DocumentBuilder(new Info('Shop', '1')))->build([new RouteDescription(
+            '/orders/{id}',
+            ['patch'],
+            request: PatchOrder::class,
+        )]));
+
+        self::assertStringContainsString(
+            '"requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"comment":'
+            . '{"type":"string"}},"required":["comment"],"additionalProperties":false}}},"required":true}',
+            $json,
+        );
     }
 
     /**

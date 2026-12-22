@@ -128,6 +128,8 @@ final class DtoPrinter
         $parameters = [];
 
         $case = null;
+        // a key of patternProperties is allowed too, and no attribute tells which
+        $closed = $schema instanceof ObjectSchema && $schema->additionalProperties === false && $schema->patternProperties->items === [];
 
         if ($schema instanceof ObjectSchema) {
             $entries = [];
@@ -143,7 +145,7 @@ final class DtoPrinter
             }
 
             foreach ([
-                'additionalProperties' => $schema->additionalProperties !== true,
+                'additionalProperties' => $schema->additionalProperties !== true && !$closed,
                 'patternProperties' => $schema->patternProperties->items !== [],
                 'propertyNames' => $schema->propertyNames !== null,
                 'dependentRequired' => $schema->dependentRequired->items !== [],
@@ -180,7 +182,8 @@ final class DtoPrinter
             $params = "    /**\n{$params}     */\n";
         }
 
-        $keys = $case === null ? '' : "#[A\\Keys(A\\KeyCase::{$case->name})]\n";
+        $arguments = [...($case === null ? [] : ["A\\KeyCase::{$case->name}"]), ...($closed ? ['extra: false'] : [])];
+        $keys = $arguments === [] ? '' : '#[A\Keys(' . implode(', ', $arguments) . ")]\n";
 
         return $this->file(
             $doc . $keys . "final readonly class {$name}\n{\n"

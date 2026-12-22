@@ -212,10 +212,15 @@ final class DtoPrinterTest extends TestCase
      */
     public static function provideNotCheckedCases(): iterable
     {
-        yield 'keys' => ['"additionalProperties":false,"minProperties":1,"maxProperties":2', [
+        yield 'keys' => ['"additionalProperties":{"type":"string"},"minProperties":1,"maxProperties":2', [
             'additionalProperties: no attribute says it',
             'minProperties: no attribute says it',
             'maxProperties: no attribute says it',
+        ]];
+
+        yield 'other keys beside a pattern' => ['"additionalProperties":false,"patternProperties":{"^a":{}}', [
+            'additionalProperties: no attribute says it',
+            'patternProperties: no attribute says it',
         ]];
 
         yield 'more of keys' => ['"patternProperties":{"^a":{}},"propertyNames":{"maxLength":2},"dependentRequired":{"a":["b"]},"dependentSchemas":{"a":{}},"unevaluatedProperties":false', [
@@ -262,7 +267,7 @@ final class DtoPrinterTest extends TestCase
     {
         self::assertStringStartsWith(
             "<?php\n\ndeclare(strict_types=1);\n\nnamespace App;\n\n/**\n * One.\n *\n * Two.\n *\n * Not checked:\n * - additionalProperties: no attribute says it\n */\n",
-            $this->print('{"T":{"type":"object","title":"T.","description":"One.\n\nTwo.","additionalProperties":false,"properties":{"v":{}}}}', 'App')['T'] ?? '',
+            $this->print('{"T":{"type":"object","title":"T.","description":"One.\n\nTwo.","additionalProperties":{"type":"string"},"properties":{"v":{}}}}', 'App')['T'] ?? '',
         );
     }
 
@@ -298,6 +303,19 @@ final class DtoPrinterTest extends TestCase
         yield 'one name of two keys' => ['"user_name":{},"userName":{}', "final readonly class T\n{\n    public function __construct(\n        #[A\\From('user_name')]\n        public mixed \$userName,\n        #[A\\From('userName')]\n        public mixed \$userName2,\n    ) {}\n}\n"];
 
         yield 'no letter first' => ['"2fa":{},"1":{},"--":{},"é_x":{}', "final readonly class T\n{\n    public function __construct(\n        #[A\\From('2fa')]\n        public mixed \$value2fa,\n        #[A\\From('1')]\n        public mixed \$value1,\n        #[A\\From('--')]\n        public mixed \$value,\n        #[A\\From('é_x')]\n        public mixed \$éX,\n    ) {}\n}\n"];
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testNoOtherKeys(): void
+    {
+        $print = fn(string $keywords): string => $this->print(\sprintf('{"T":{"type":"object",%s}}', $keywords))['T'] ?? '';
+
+        self::assertStringContainsString("\n\n#[A\\Keys(extra: false)]\nfinal readonly class T\n", $print('"additionalProperties":false,"properties":{"id":{}}'));
+        self::assertStringContainsString("\n\n#[A\\Keys(A\\KeyCase::Snake, extra: false)]\nfinal readonly class T\n", $print('"additionalProperties":false,"properties":{"user_id":{}}'));
+        self::assertStringContainsString('use EugeneErg\Assert\Attributes as A;', $print('"additionalProperties":false'));
+        self::assertStringNotContainsString('extra', $print('"additionalProperties":true,"properties":{"id":{}}'));
     }
 
     public function testAClassInsideNamedByTheProperty(): void

@@ -19,6 +19,7 @@ use EugeneErg\AssertOpenApi\SchemaExporter;
 use EugeneErg\AssertOpenApi\Scope;
 use EugeneErg\AssertOpenApi\Shape;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Category;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Closed;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Customer;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Line;
 use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Order;
@@ -90,6 +91,24 @@ final class ClassesTest extends TestCase
                 'required' => ['id', 'lines', 'status'],
             ],
         ], self::render($export, Version::V303));
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testAClassOfNoOtherKeys(): void
+    {
+        $export = (new SchemaExporter())->export(Assert::attributes(Closed::class));
+
+        self::assertSame([], $export->unexpressed);
+        self::assertSame([
+            'Closed' => [
+                'type' => 'object',
+                'properties' => ['order_id' => ['type' => 'string'], 'note' => ['type' => ['string', 'null']]],
+                'required' => ['order_id'],
+                'additionalProperties' => false,
+            ],
+        ], self::render($export, Version::V310));
     }
 
     /**
