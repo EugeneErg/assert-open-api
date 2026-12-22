@@ -19,6 +19,7 @@ use EugeneErg\AssertOpenApi\SchemaRegistry;
 use EugeneErg\OpenApi\Components\Parameters\Cookie\Cookies;
 use EugeneErg\OpenApi\Components\Parameters\Cookie\SchemaParameter as CookieParameter;
 use EugeneErg\OpenApi\Components\Parameters\Cookie\Style as CookieStyle;
+use EugeneErg\OpenApi\Components\Headers as ResponseHeaders;
 use EugeneErg\OpenApi\Components\Parameters\Header\Headers;
 use EugeneErg\OpenApi\Components\Parameters\Header\SchemaParameter as HeaderParameter;
 use EugeneErg\OpenApi\Components\Parameters\Parameters;
@@ -287,10 +288,13 @@ final readonly class OperationBuilder
 
         foreach ($declared as $status => $types) {
             $contents = [];
+            $answers = [];
 
             foreach ($types as $mediaType => $classes) {
-                if ($classes !== []) {
-                    $schemas = array_map($this->registry->schemaOf(...), $classes);
+                $schemas = array_values(array_filter(array_map($this->answered(...), $classes)));
+                $answers += array_combine($classes, $classes);
+
+                if ($schemas !== []) {
                     $contents[$mediaType] = new Content(schema: \count($schemas) === 1
                         ? $schemas[0]
                         : new UntypedSchema(anyOf: new Schemas(...$schemas)));
@@ -299,6 +303,7 @@ final readonly class OperationBuilder
 
             $responses[$status] = new Response(
                 description: self::REASONS[$status] ?? 'Status ' . $status,
+                headers: $this->answeredHeaders($answers),
                 content: $contents === [] ? null : new Contents(...$contents),
             );
         }
@@ -321,6 +326,102 @@ final readonly class OperationBuilder
         return new Responses(null, ...($named === [] ? ['default' => new Response(
             description: 'The responses of the route are not declared.',
         )] : $named));
+    }
+
+    /**
+     * The body of a response of the class: the class itself when all its fields are the body, the field of #[Body],
+     * or the fields that are no header and no cookie; null when there are none.
+     *
+     * @param class-string $class
+     */
+    private function answered(string $class): ?AbstractSchema
+    {
+        $schema = $this->registry->schemaOf($class);
+
+        if (self::isWholeBody($class)) {
+            return $schema;
+        }
+
+        $properties = $schema instanceof ObjectSchema ? $schema->properties->items : [];
+        $body = [];
+
+        foreach (Fields::of($class) as [$key, $member]) {
+            $property = $properties[$key] ?? new Property(new UntypedSchema());
+
+            if ($member->getAttributes(Body::class) !== []) {
+                return $property->schema;
+            }
+
+            if (self::location($member) === null) {
+                $body[$key] = $property;
+            }
+        }
+
+        return $body === [] ? null : new ObjectSchema(properties: Properties::fromArray($body));
+    }
+
+    /**
+     * The headers the classes of a response write: a header of a field is there unless the field is null, or unless
+     * the response is of another class; the cookies are in Set-Cookie.
+     *
+     * @param array<class-string, class-string> $classes
+     */
+    private function answeredHeaders(array $classes): ?ResponseHeaders
+    {
+        $schemas = $explode = $descriptions = $written = $cookies = [];
+
+        foreach ($classes as $class) {
+            $schema = $this->registry->schemaOf($class);
+            $properties = $schema instanceof ObjectSchema ? $schema->properties->items : [];
+
+            foreach (Fields::of($class) as [$key, $member]) {
+                $location = self::location($member);
+                $name = $location->name ?? $key;
+
+                if ($location instanceof Cookie) {
+                    $cookies[$name] = $name;
+                }
+
+                // the specification describes the Content-Type of a response by its content
+                if (!$location instanceof Header || strtolower((string) $name) === 'content-type') {
+                    continue;
+                }
+
+                $header = $properties[$key]->schema ?? new UntypedSchema();
+
+                // equal schemas of two classes are one
+                if (array_filter($schemas[$name] ?? [], static fn(AbstractSchema $other): bool => ($other <=> $header) === 0) === []) {
+                    $schemas[$name][] = $header;
+                }
+
+                $descriptions[$name] ??= FieldDoc::of($class, $member);
+                $explode[$name] = $location->explode;
+
+                if ($member->getType()?->allowsNull() === false) {
+                    $written[$name][] = $class;
+                }
+            }
+        }
+
+        $headers = [];
+
+        foreach ($schemas as $name => $alternatives) {
+            $headers[$name] = new HeaderParameter(
+                schema: \count($alternatives) === 1 ? $alternatives[0] : new UntypedSchema(anyOf: new Schemas(...$alternatives)),
+                explode: $explode[$name] ?? null,
+                description: $descriptions[$name] ?? null,
+                required: \count($written[$name] ?? []) === \count($classes),
+            );
+        }
+
+        if ($cookies !== []) {
+            $headers['Set-Cookie'] = new HeaderParameter(
+                schema: new StringSchema(),
+                description: 'Sets the cookies: ' . implode(', ', $cookies) . '.',
+            );
+        }
+
+        return $headers === [] ? null : ResponseHeaders::fromArray($headers);
     }
 
     /**
