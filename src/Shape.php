@@ -18,6 +18,9 @@ final class Shape
 
     public bool $nullable = false;
 
+    /** what the PHPDoc of the field says of the value */
+    public ?string $description = null;
+
     /** whether the value must not be empty: a string, an array or an object alike */
     public bool $nonEmpty = false;
 

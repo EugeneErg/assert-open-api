@@ -35,10 +35,7 @@ final readonly class Docblock
     {
         $lines = [];
 
-        // a carriage return before a new line goes with the spaces at the end of a line
-        foreach (explode("\n", $comment === false ? '' : $comment) as $line) {
-            $line = rtrim((string) preg_replace('{^\s*(?:/\*\*|\*/|\*(?!/))?\s?|\s*\*/\s*$}', '', $line));
-
+        foreach (self::lines($comment) as $line) {
             if (str_starts_with(ltrim($line), '@')) {
                 break;
             }
@@ -54,6 +51,49 @@ final readonly class Docblock
         return new self(
             isset($paragraphs[0]) ? implode(' ', array_map(trim(...), explode("\n", $paragraphs[0]))) : null,
             \count($paragraphs) > 1 ? implode("\n\n", \array_slice($paragraphs, 1)) : null,
+        );
+    }
+
+    /**
+     * What follows each tag of the name, its lines joined, up to a blank line or the next tag.
+     *
+     * @return list<string>
+     *
+     * @internal
+     */
+    public static function tags(false|string $comment, string $name): array
+    {
+        $tags = [];
+        $open = false;
+
+        foreach (self::lines($comment) as $line) {
+            $line = trim($line);
+
+            if (str_starts_with($line, '@') || $line === '') {
+                $open = str_starts_with($line, '@' . $name . ' ');
+
+                if ($open) {
+                    $tags[] = ltrim(substr($line, \strlen($name) + 1));
+                }
+            } elseif ($open) {
+                $tags[] = array_pop($tags) . ' ' . $line;
+            }
+        }
+
+        return $tags;
+    }
+
+    /**
+     * The lines of a comment without its stars.
+     *
+     * @return list<string>
+     */
+    private static function lines(false|string $comment): array
+    {
+        // a carriage return before a new line goes with the spaces at the end of a line
+        return array_map(
+            static fn(string $line): string => rtrim((string) preg_replace('{^\s*(?:/\*\*|\*/|\*(?!/))?\s?|\s*\*/\s*$}', '', $line)),
+            explode("\n", $comment === false ? '' : $comment),
         );
     }
 }

@@ -64,8 +64,10 @@ final class SchemaBuilder
         if ($shape->class !== null) {
             $schema = $this->schemaOf($shape->class);
 
-            // a reference has no siblings in OpenAPI 3.0: the flag goes on a schema around it
-            return $shape->nullable ? new UntypedSchema(nullable: true, allOf: new Schemas($schema)) : $schema;
+            // a reference has no siblings in OpenAPI 3.0: the flag and the description go on a schema around it
+            return $shape->nullable || $shape->description !== null
+                ? new UntypedSchema(description: $shape->description, nullable: $shape->nullable, allOf: new Schemas($schema))
+                : $schema;
         }
 
         $types = self::types($shape);
@@ -83,7 +85,7 @@ final class SchemaBuilder
         $types = array_values(array_diff($types, ['null']));
 
         return match (\count($types)) {
-            0 => $nullable ? $this->composed(new NullSchema(), $shape) : self::never(),
+            0 => $nullable ? $this->composed(new NullSchema(description: self::inner($shape)), $shape) : self::never(),
             1 => $this->typed($types[0], $shape, $nullable, true),
             // several types: each alternative keeps the constraints of its own type
             default => $this->composed(null, $shape, new Schemas(...array_map(fn(string $type): AbstractSchema => $this->typed($type, $shape, $nullable, false), $types))),
@@ -130,8 +132,12 @@ final class SchemaBuilder
 
         $example = $length === null ? null : $this->example($shape, $length);
 
+        // of several types, the schema around the alternatives has the description
+        $description = $composed ? $shape->description : null;
+
         return match ($type) {
             'string' => $length === null ? self::never() : new StringSchema(
+                description: $description,
                 nullable: $nullable,
                 anyOf: $anyOf,
                 allOf: $allOf,
@@ -148,6 +154,7 @@ final class SchemaBuilder
                 else: $else,
             ),
             'integer' => new IntegerSchema(
+                description: $description,
                 nullable: $nullable,
                 anyOf: $anyOf,
                 allOf: $allOf,
@@ -162,6 +169,7 @@ final class SchemaBuilder
                 else: $else,
             ),
             'number' => new NumberSchema(
+                description: $description,
                 nullable: $nullable,
                 anyOf: $anyOf,
                 allOf: $allOf,
@@ -175,9 +183,10 @@ final class SchemaBuilder
                 then: $then,
                 else: $else,
             ),
-            'boolean' => new BooleanSchema(nullable: $nullable, anyOf: $anyOf, allOf: $allOf, not: $not, if: $if, then: $then, else: $else),
+            'boolean' => new BooleanSchema(description: $description, nullable: $nullable, anyOf: $anyOf, allOf: $allOf, not: $not, if: $if, then: $then, else: $else),
             'array' => $count === null ? self::never() : new ArraySchema(
                 items: $shape->items === null ? null : $this->build($shape->items),
+                description: $description,
                 nullable: $nullable,
                 anyOf: $anyOf,
                 allOf: $allOf,
@@ -192,6 +201,7 @@ final class SchemaBuilder
             ),
             default => $count === null ? self::never() : new ObjectSchema(
                 properties: $this->properties($shape),
+                description: $description,
                 nullable: $nullable,
                 anyOf: $anyOf,
                 allOf: $allOf,
@@ -232,6 +242,15 @@ final class SchemaBuilder
     private static function isComposed(Shape $shape): bool
     {
         return $shape->allOf !== [] || $shape->anyOf !== [] || $shape->not !== null || $shape->if !== null;
+    }
+
+    /**
+     * The description of the schema a composition is made around: its own when nothing else is composed with it, as
+     * the schema then stands alone; else the composition has it.
+     */
+    private static function inner(Shape $shape): ?string
+    {
+        return self::isComposed($shape) ? null : $shape->description;
     }
 
     private static function value(?string $example): ?StringValue
@@ -300,13 +319,15 @@ final class SchemaBuilder
             }
         }
 
+        $description = self::inner($shape);
+
         return match ($values) {
-            [] => $nullable ? new NullSchema() : self::never(),
-            $strings => new StringEnum(new Strings(...$strings), nullable: $nullable),
-            $integers => new IntegerEnum(new Integers(...$integers), nullable: $nullable),
-            $numbers => new NumberEnum(new Numbers(...$numbers), nullable: $nullable),
-            $booleans => \count($booleans) === 1 ? new BooleanEnum($booleans[0], nullable: $nullable) : new BooleanSchema(nullable: $nullable),
-            default => new UntypedEnum(new Values(...$values), nullable: $nullable),
+            [] => $nullable ? new NullSchema(description: $description) : self::never(),
+            $strings => new StringEnum(new Strings(...$strings), description: $description, nullable: $nullable),
+            $integers => new IntegerEnum(new Integers(...$integers), description: $description, nullable: $nullable),
+            $numbers => new NumberEnum(new Numbers(...$numbers), description: $description, nullable: $nullable),
+            $booleans => \count($booleans) === 1 ? new BooleanEnum($booleans[0], description: $description, nullable: $nullable) : new BooleanSchema(description: $description, nullable: $nullable),
+            default => new UntypedEnum(new Values(...$values), description: $description, nullable: $nullable),
         };
     }
 
@@ -338,6 +359,7 @@ final class SchemaBuilder
             : [$types, $alternatives === null ? null : new UntypedSchema(anyOf: $alternatives)];
 
         return new UntypedSchema(
+            description: $schema === null || self::isComposed($shape) ? $shape->description : null,
             // a format of a shape without a type: one more format of a string, or an alternative of one
             format: $shape->types === null ? $shape->format : null,
             anyOf: $anyOf,
