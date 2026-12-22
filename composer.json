@@ -2,7 +2,13 @@
     "name": "eugene-erg/assert-open-api",
     "description": "OpenAPI schemas from the validation rules of eugene-erg/assert, built with eugene-erg/open-api",
     "type": "library",
+    "homepage": "https://eugeneerg.github.io/docs/assert/packages/open-api",
     "license": "MIT",
+    "support": {
+        "docs": "https://eugeneerg.github.io/docs/assert/packages/open-api",
+        "issues": "https://github.com/EugeneErg/assert-open-api/issues",
+        "source": "https://github.com/EugeneErg/assert-open-api"
+    },
     "keywords": [
         "validation",
         "assert",
@@ -12,7 +18,7 @@
     ],
     "require": {
         "php": "^8.3",
-        "eugene-erg/assert": "^0.23 || ^0.24",
+        "eugene-erg/assert": "^0.24 || ^1.0",
         "eugene-erg/assert-http": "^0.9",
         "eugene-erg/open-api": "^2.0",
         "eugene-erg/regular-expression": "^3.2"
