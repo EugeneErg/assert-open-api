@@ -319,6 +319,12 @@ final class Collector
 
             $shape->required = $required;
 
+            foreach ($defaults as $key => $default) {
+                if (isset($shape->properties[$key])) {
+                    $shape->properties[$key]->default = DefaultValue::of($default);
+                }
+            }
+
             foreach (Fields::of($nested->class) as [$key, $member]) {
                 // a field of the path, the query... or the whole body: the parameter or the body has the description
                 if (isset($shape->properties[$key])

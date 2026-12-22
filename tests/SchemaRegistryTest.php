@@ -38,6 +38,8 @@ use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Described;
 use EugeneErg\OpenApi\Components\Schemas\Object\Property;
 use EugeneErg\AssertOpenApi\FieldDoc;
 use EugeneErg\AssertOpenApi\Http\Docblock;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Classes\Defaulted;
+use EugeneErg\AssertOpenApi\DefaultValue;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -55,6 +57,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(Scope::class)]
 #[CoversClass(Shape::class)]
 #[CoversClass(FieldDoc::class)]
+#[UsesClass(DefaultValue::class)]
 #[UsesClass(Docblock::class)]
 #[UsesClass(Unexpressed::class)]
 #[UsesClass(EcmaPattern::class)]
@@ -119,7 +122,56 @@ final class SchemaRegistryTest extends TestCase
                 'nothing' => '{"type":"null","description":"Of the old API."}',
                 'status' => '{"type":"string","description":"whether it is open","enum":["new","paid"]}',
             ],
-            self::written(['code', 'first', 'line', 'kind', 'nothing', 'status']),
+            self::written(Described::class, ['code', 'first', 'line', 'kind', 'nothing', 'status']),
+        );
+    }
+
+    /**
+     * The default of a field is on its schema when it is a value of it: none for null, for an object, for a value the
+     * rules refuse.
+     *
+     * @throws JsonException
+     */
+    public function testWritesTheDefaults(): void
+    {
+        self::assertSame(
+            [
+                'name' => '{"type":"string","default":"x"}',
+                'page' => '{"type":"integer","default":1}',
+                'rate' => '{"default":0.5,"anyOf":[{"type":"integer"},{"type":"number"}]}',
+                'whole' => '{"default":2,"anyOf":[{"type":"integer"},{"type":"number"}]}',
+                'none' => '{"type":["string","null"]}',
+                'some' => '{"type":["string","null"],"default":"y"}',
+                'status' => '{"type":"string","default":"paid","enum":["new","paid"]}',
+                'since' => '{}',
+                'tags' => '{"type":"array","default":["a","b"],"items":{"type":"string"}}',
+                'stock' => '{"type":"object","default":{"a":1}}',
+                'empty' => '{"type":"object","default":{}}',
+                'dates' => '{"type":"array","items":{"anyOf":[{"type":["string","null"]},{"type":["number","null"]},{"type":["boolean","null"]},{"type":["array","null"]},{"type":["object","null"]}]}}',
+                'code' => '{"default":5,"anyOf":[{"type":"string"},{"type":"integer"}]}',
+                'level' => '{"type":"integer","default":2,"enum":[1,2]}',
+                'half' => '{"type":"number","default":2.5,"enum":[1,2.5]}',
+                'one' => '{"type":"number","default":1,"enum":[1,2.5]}',
+                'on' => '{"type":"boolean","default":true,"const":true}',
+                'either' => '{"type":"boolean","default":false}',
+                'mixed' => '{"default":2,"enum":["1",2]}',
+                'loose' => '{"enum":["1",2]}',
+                'refused' => '{"type":"string","const":"a"}',
+                'composed' => '{"default":"b","allOf":[{"type":"string","enum":["a","b"]},{"type":"string","pattern":"[a-z]$"}]}',
+                'integer' => '{"type":"integer"}',
+                'string' => '{"type":"string"}',
+                'number' => '{"type":"number"}',
+                'fraction' => '{"type":"number","default":0.5}',
+                'count' => '{"type":"number","default":3}',
+                'boolean' => '{"type":"boolean"}',
+                'list' => '{"type":"array","items":{"type":"string"}}',
+                'map' => '{"type":"object"}',
+                'later' => '{"type":"boolean","default":false}',
+            ],
+            self::written(Defaulted::class, [
+                'name', 'page', 'rate', 'whole', 'none', 'some', 'status', 'since', 'tags', 'stock', 'empty', 'dates', 'code', 'level', 'half', 'one',
+                'on', 'either', 'mixed', 'loose', 'refused', 'composed', 'integer', 'string', 'number', 'fraction', 'count', 'boolean', 'list', 'map', 'later',
+            ]),
         );
     }
 
@@ -158,7 +210,7 @@ final class SchemaRegistryTest extends TestCase
         $json = self::document($registry, $version);
 
         self::assertStringContainsString('"Attachment":{"type":"object","properties":{"psr":' . $file, $json);
-        self::assertStringContainsString('"more":{"type":"array","items":' . $file . '}', $json);
+        self::assertStringContainsString('"more":{"type":"array","default":[],"items":' . $file . '}', $json);
         self::assertStringContainsString('"preview":' . $nullable, $json);
         self::assertSame([], $registry->unexpressed);
     }
@@ -316,15 +368,16 @@ final class SchemaRegistryTest extends TestCase
     /**
      * The schemas of the fields as the document has them.
      *
+     * @param class-string $class
      * @param list<string> $keys
      *
      * @return array<string, string>
      *
      * @throws JsonException
      */
-    private static function written(array $keys): array
+    private static function written(string $class, array $keys): array
     {
-        $registry = new SchemaRegistry([Described::class]);
+        $registry = new SchemaRegistry([$class]);
         $document = (new Builder(...['a' => new Openapi(
             version: Version::V310,
             info: new Info('Shop', '1'),
@@ -335,7 +388,7 @@ final class SchemaRegistryTest extends TestCase
 
         foreach ($keys as $key) {
             // @phpstan-ignore-next-line
-            $written[$key] = json_encode($document->components->schemas->Described->properties->{$key}, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            $written[$key] = json_encode($document->components->schemas->{Collector::name($class)}->properties->{$key}, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         }
 
         return $written;

@@ -44,7 +44,8 @@
                     },
                     {
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "default": ""
                         },
                         "explode": false,
                         "name": "session",
@@ -53,6 +54,7 @@
                     {
                         "schema": {
                             "type": "array",
+                            "default": [],
                             "items": {
                                 "type": "string",
                                 "enum": [
@@ -67,7 +69,8 @@
                     },
                     {
                         "schema": {
-                            "type": "integer"
+                            "type": "integer",
+                            "default": 1
                         },
                         "name": "page",
                         "in": "query"
@@ -569,7 +572,8 @@
                         "maximum": 599
                     },
                     "type": {
-                        "type": "string"
+                        "type": "string",
+                        "default": "about:blank"
                     },
                     "detail": {
                         "type": "string"
@@ -679,6 +683,7 @@
                     },
                     "attachments": {
                         "type": "array",
+                        "default": [],
                         "items": {
                             "type": "string",
                             "format": "binary"

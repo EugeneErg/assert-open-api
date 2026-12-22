@@ -190,7 +190,8 @@
                         "maximum": 599
                     },
                     "type": {
-                        "type": "string"
+                        "type": "string",
+                        "default": "about:blank"
                     },
                     "detail": {
                         "type": "string"

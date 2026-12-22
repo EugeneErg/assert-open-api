@@ -28,6 +28,7 @@ use EugeneErg\OpenApi\Openapi;
 use EugeneErg\OpenApi\Version;
 use EugeneErg\AssertOpenApi\FieldDoc;
 use EugeneErg\AssertOpenApi\Http\Docblock;
+use EugeneErg\AssertOpenApi\DefaultValue;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -44,6 +45,7 @@ use Override;
 #[CoversClass(Scope::class)]
 #[CoversClass(Shape::class)]
 #[UsesClass(FieldDoc::class)]
+#[UsesClass(DefaultValue::class)]
 #[UsesClass(Docblock::class)]
 #[CoversClass(SchemaBuilder::class)]
 #[CoversClass(Export::class)]

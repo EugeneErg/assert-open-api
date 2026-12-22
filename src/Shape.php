@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi;
 
+use EugeneErg\OpenApi\Components\Schemas\Abstract\AbstractValues;
 use EugeneErg\RegularExpression\RegularExpression;
 
 /**
@@ -20,6 +21,9 @@ final class Shape
 
     /** what the PHPDoc of the field says of the value */
     public ?string $description = null;
+
+    /** the default of the field; null when it has none the document says */
+    public AbstractValues|bool|float|int|string|null $default = null;
 
     /** whether the value must not be empty: a string, an array or an object alike */
     public bool $nonEmpty = false;
