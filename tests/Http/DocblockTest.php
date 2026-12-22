@@ -53,6 +53,17 @@ final class DocblockTest extends TestCase
         yield 'an indented tag' => ["/**\n * Shows.\n *   @deprecated\n */", 'Shows.', null];
     }
 
+    public function testTags(): void
+    {
+        self::assertSame([], Docblock::tags(false, 'var'));
+        self::assertSame([], Docblock::tags('/** Text. */', 'var'));
+        self::assertSame([], Docblock::tags("/**\n * Text\n * of lines.\n */", 'var'));
+        self::assertSame(
+            ['int one, its second line', 'string two'],
+            Docblock::tags("/**\n * Text.\n *\n * @var   int one,\n *        its second line\n *\n * No tag.\n * @variable int no\n * more\n * @var string two\n */", 'var'),
+        );
+    }
+
     /**
      * @throws ReflectionException
      */

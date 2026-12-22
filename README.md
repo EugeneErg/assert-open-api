@@ -329,6 +329,11 @@ $document->notes;        // the rules said that are worth a second look: ReDoS, 
 - **Security** is the alternatives of the access; an open route of a document that has schemes says
   `security: []`, or it would not differ from one whose security is not told. A role is written for a scheme of OAuth 2 or OpenID Connect as a
   scope, for another scheme from OpenAPI 3.1 on; before 3.1 the 403 alone says it.
+- **A field is described by its PHPDoc**: the text over the property, else of its `@var`, else of its `@param` over
+  the constructor. `/** Of whole kilograms. */ public int $weight` is `"description": "Of whole kilograms."` of the
+  field, of the parameter for a field of the path, the query, the headers or the cookies, and of the body for a field
+  of `#[Body]`. The PHPDoc of the class stays out: it speaks to those who work on the class. What a reader of the API
+  should not see belongs in a comment `//`, not in the PHPDoc of a field.
 - **summary** and **description** are the route's, which an adapter takes from the PHPDoc of the action: its first
   line and the rest.
 - **The operationId** is the name of the route; when one name makes several operations, the method is added to

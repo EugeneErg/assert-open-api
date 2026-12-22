@@ -22,7 +22,11 @@ use EugeneErg\Assert\Rules\Not;
 use EugeneErg\Assert\Rules\Predicate;
 use EugeneErg\Assert\Rules\Sequence;
 use EugeneErg\Assert\Rules\When;
+use EugeneErg\AssertHttp\Attributes\Body;
+use EugeneErg\AssertHttp\Attributes\Location;
+use EugeneErg\AssertHttp\Fields;
 use EugeneErg\RegularExpression\RegularExpression;
+use ReflectionAttribute;
 
 /**
  * Walks a rule and writes what it says about the data into shapes.
@@ -314,6 +318,15 @@ final class Collector
             }
 
             $shape->required = $required;
+
+            foreach (Fields::of($nested->class) as [$key, $member]) {
+                // a field of the path, the query... or the whole body: the parameter or the body has the description
+                if (isset($shape->properties[$key])
+                    && $member->getAttributes(Location::class, ReflectionAttribute::IS_INSTANCEOF) === []
+                    && $member->getAttributes(Body::class) === []) {
+                    $shape->properties[$key]->description = FieldDoc::of($nested->class, $member);
+                }
+            }
         }
     }
 
