@@ -64,16 +64,17 @@ final readonly class Docblock
     public static function tags(false|string $comment, string $name): array
     {
         $tags = [];
+        $prefix = '@' . $name . ' ';
         $open = false;
 
         foreach (self::lines($comment) as $line) {
             $line = trim($line);
 
             if (str_starts_with($line, '@') || $line === '') {
-                $open = str_starts_with($line, '@' . $name . ' ');
+                $open = str_starts_with($line, $prefix);
 
                 if ($open) {
-                    $tags[] = ltrim(substr($line, \strlen($name) + 1));
+                    $tags[] = ltrim(substr($line, \strlen($prefix)));
                 }
             } elseif ($open) {
                 $tags[] = array_pop($tags) . ' ' . $line;

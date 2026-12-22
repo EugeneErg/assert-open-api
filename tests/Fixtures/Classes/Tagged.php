@@ -26,14 +26,16 @@ final class Tagged
 
     /**
      * @param int<1, 2> $a
-     * @param int       $a the second is not read
-     * @param           $b without a type
+     * @param int<0, 9> $named the text of the property goes first
+     * @param int       $a     the second is not read
+     * @param           $b     without a type
      *
      * @throws void
      *              not of the parameter
      */
-    public function __construct(int $a, int $b, int $d)
+    public function __construct(int $a, int $b, int $d, int $named)
     {
         $this->sum = $a + $b + $d;
+        $this->named = $named;
     }
 }
