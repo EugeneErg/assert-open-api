@@ -140,7 +140,7 @@
                                             "$ref": "#/components/schemas/OrderView"
                                         },
                                         {
-                                            "$ref": "#/components/schemas/ShowOrder"
+                                            "$ref": "#/components/schemas/Line"
                                         }
                                     ]
                                 }
@@ -240,7 +240,7 @@
                                             "$ref": "#/components/schemas/OrderView"
                                         },
                                         {
-                                            "$ref": "#/components/schemas/ShowOrder"
+                                            "$ref": "#/components/schemas/Line"
                                         }
                                     ]
                                 }
@@ -661,17 +661,6 @@
                 },
                 "required": [
                     "quantity"
-                ]
-            },
-            "ShowOrder": {
-                "type": "object",
-                "properties": {
-                    "id": {
-                        "type": "integer"
-                    }
-                },
-                "required": [
-                    "id"
                 ]
             },
             "Upload": {

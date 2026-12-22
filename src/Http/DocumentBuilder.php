@@ -59,7 +59,7 @@ final readonly class DocumentBuilder
     public function build(array $routes): Document
     {
         $requests = [];
-        $bodies = [];
+        $answers = [];
         $classes = [Problem::class];
         $tags = [];
 
@@ -72,7 +72,7 @@ final readonly class DocumentBuilder
             foreach ($route->responses as $response) {
                 if ($response->class !== null) {
                     $classes[] = $response->class;
-                    $bodies[$response->class] = $response->class;
+                    $answers[$response->class] = $response->class;
                 }
             }
 
@@ -104,7 +104,7 @@ final readonly class DocumentBuilder
             }
         }
 
-        $schemas = self::schemas($registry, array_diff_key($requests, $bodies), $errors, $responses);
+        $schemas = self::schemas($registry, $requests, $answers, $errors, $responses);
         $classes = [];
 
         foreach ($registry->schemas as $class => $schema) {
@@ -179,15 +179,17 @@ final readonly class DocumentBuilder
     }
 
     /**
-     * The schemas of components: every class but a request class whose fields are not all the body — its body is
-     * a schema of those fields, and it is no schema of its own — unless a response is that class too.
+     * The schemas of components: every class but one of a request or a response whose fields are not all the body —
+     * its body is a schema of those fields, and it is no schema of its own. A class of a response another class holds
+     * is one still: there all its fields are written.
      *
      * @param array<class-string, class-string> $requests
+     * @param array<class-string, class-string> $answers
      * @param array<int, object>                $responses the responses the operations give, by object id
      *
      * @return array<string, AbstractSchema>
      */
-    private static function schemas(SchemaRegistry $registry, array $requests, ErrorResponses $errors, array $responses): array
+    private static function schemas(SchemaRegistry $registry, array $requests, array $answers, ErrorResponses $errors, array $responses): array
     {
         $hidden = [];
 
@@ -200,7 +202,10 @@ final readonly class DocumentBuilder
                 ));
             }
 
-            if (!OperationBuilder::isWholeBody($class)) {
+        }
+
+        foreach ($requests + $answers as $class) {
+            if (!OperationBuilder::isWholeBody($class) && !isset($registry->held[$class])) {
                 $hidden[spl_object_id($registry->schemaOf($class))] = $class;
             }
         }

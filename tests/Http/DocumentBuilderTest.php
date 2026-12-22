@@ -65,6 +65,10 @@ use LogicException;
 use EugeneErg\AssertOpenApi\FieldDoc;
 use EugeneErg\AssertOpenApi\Http\Docblock;
 use EugeneErg\AssertOpenApi\DefaultValue;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\Created;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\Moved;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\Listed;
+use EugeneErg\AssertOpenApi\Tests\Fixtures\Http\Queued;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -362,6 +366,228 @@ final class DocumentBuilderTest extends TestCase
 
     }
 
+    /**
+     * A field of a header or a cookie of a response is written there, not into its body, and the document says so:
+     * a header is required unless its field may be null, whatever default it has.
+     *
+     * @throws JsonException
+     */
+    public function testWritesTheHeadersOfAResponse(): void
+    {
+        self::assertSame(
+            [
+                'description' => 'Created',
+                'headers' => [
+                    'Location' => [
+                        'required' => true,
+                        'description' => 'Where the order is.',
+                        'schema' => ['type' => 'string'],
+                    ],
+                    'Retry-After' => [
+                        'schema' => [
+                            'type' => ['integer', 'null'],
+                        ],
+                    ],
+                    'X-Versions' => [
+                        'required' => true,
+                        'schema' => [
+                            'type' => 'array',
+                            'default' => [],
+                            'items' => ['type' => 'integer'],
+                        ],
+                        'explode' => true,
+                    ],
+                    'etag' => [
+                        'required' => true,
+                        'schema' => ['type' => 'string', 'default' => ''],
+                    ],
+                    'Set-Cookie' => [
+                        'description' => 'Sets the cookies: session, seen.',
+                        'schema' => ['type' => 'string'],
+                    ],
+                ],
+                'content' => [
+                    'application/json' => [
+                        'schema' => [
+                            'type' => 'object',
+                            'properties' => [
+                                'id' => ['type' => 'integer'],
+                                'note' => ['type' => 'string', 'default' => ''],
+                            ],
+                            'required' => ['id'],
+                        ],
+                    ],
+                ],
+            ],
+            self::responses([new ResponseDescription(201, Created::class, 'application/json')])[201] ?? null,
+        );
+    }
+
+    /**
+     * A response of headers alone has no body.
+     *
+     * @throws JsonException
+     */
+    public function testWritesAResponseOfHeadersAlone(): void
+    {
+        self::assertSame(
+            [
+                'description' => 'Moved Permanently',
+                'headers' => [
+                    'Location' => [
+                        'required' => true,
+                        'description' => 'Where it is now.',
+                        'schema' => ['type' => 'string'],
+                    ],
+                ],
+            ],
+            self::responses([new ResponseDescription(301, Moved::class, 'application/json')])[301] ?? null,
+        );
+    }
+
+    /**
+     * The field of #[Body] is the whole body; a class it holds is written there with all its fields.
+     *
+     * @throws JsonException
+     */
+    public function testWritesTheWholeBodyOfAResponse(): void
+    {
+        self::assertSame(
+            [
+                'description' => 'OK',
+                'headers' => [
+                    'X-Total' => [
+                        'required' => true,
+                        'schema' => ['type' => 'integer'],
+                    ],
+                ],
+                'content' => [
+                    'application/json' => [
+                        'schema' => [
+                            'type' => 'array',
+                            'items' => ['$ref' => '#/components/schemas/Moved'],
+                        ],
+                    ],
+                ],
+            ],
+            self::responses([new ResponseDescription(200, Listed::class, 'application/json')])[200] ?? null,
+        );
+    }
+
+    /**
+     * A header one of the classes of a response has not is not required; one of several has a schema of each.
+     *
+     * @throws JsonException
+     */
+    public function testWritesTheHeadersOfSeveralClasses(): void
+    {
+        self::assertSame(
+            [
+                'description' => 'OK',
+                'headers' => [
+                    'Location' => [
+                        'required' => true,
+                        'description' => 'Where the order is.',
+                        'schema' => ['type' => 'string'],
+                    ],
+                    'Retry-After' => [
+                        'description' => 'A date, or seconds.',
+                        'schema' => [
+                            'anyOf' => [
+                                [
+                                    'type' => ['integer', 'null'],
+                                ],
+                                ['type' => 'string'],
+                            ],
+                        ],
+                    ],
+                    'X-Versions' => [
+                        'schema' => [
+                            'type' => 'array',
+                            'default' => [],
+                            'items' => ['type' => 'integer'],
+                        ],
+                        'explode' => true,
+                    ],
+                    'etag' => [
+                        'schema' => ['type' => 'string', 'default' => ''],
+                    ],
+                    'X-Trace' => ['schema' => []],
+                    'Set-Cookie' => [
+                        'description' => 'Sets the cookies: session, seen.',
+                        'schema' => ['type' => 'string'],
+                    ],
+                ],
+                'content' => [
+                    'application/json' => [
+                        'schema' => [
+                            'type' => 'object',
+                            'properties' => [
+                                'id' => ['type' => 'integer'],
+                                'note' => ['type' => 'string', 'default' => ''],
+                            ],
+                            'required' => ['id'],
+                        ],
+                    ],
+                    'application/xml' => [
+                        'schema' => [
+                            'type' => 'object',
+                            'properties' => [
+                                'id' => ['type' => 'integer'],
+                                'note' => ['type' => 'string', 'default' => ''],
+                            ],
+                            'required' => ['id'],
+                        ],
+                    ],
+                ],
+            ],
+            self::responses([
+                new ResponseDescription(200, Created::class, 'application/json'),
+                new ResponseDescription(200, Created::class, 'application/xml'),
+                new ResponseDescription(200, Queued::class, 'application/json'),
+            ])[200] ?? null,
+        );
+    }
+
+    /**
+     * A class of headers alone adds no body to those of the others, in its media type or another.
+     *
+     * @throws JsonException
+     */
+    public function testWritesTheHeadersOfClassesWithoutABody(): void
+    {
+        self::assertSame(
+            [
+                'description' => 'OK',
+                'headers' => [
+                    'Location' => ['description' => 'Where it is now.', 'schema' => ['type' => 'string']],
+                    'Retry-After' => ['description' => 'A date, or seconds.', 'schema' => ['type' => 'string']],
+                    'X-Trace' => ['schema' => []],
+                ],
+                'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Line']]],
+            ],
+            self::responses([
+                new ResponseDescription(200, Moved::class, 'application/json'),
+                new ResponseDescription(200, Line::class, 'application/json'),
+                new ResponseDescription(200, Queued::class, 'application/xml'),
+            ])[200] ?? null,
+        );
+    }
+
+    /**
+     * The schemas of components have no class whose response is not all its body, but one another class holds.
+     */
+    public function testLeavesAResponseOfHeadersOutOfTheSchemas(): void
+    {
+        $document = (new DocumentBuilder(new Info('Shop', '1')))->build([new RouteDescription('/x', ['get'], responses: [
+            new ResponseDescription(200, Listed::class, 'application/json'),
+            new ResponseDescription(201, Created::class, 'application/json'),
+            new ResponseDescription(301, Moved::class, 'application/json'),
+        ])]);
+
+        self::assertSame(['Moved'], array_keys(array_diff_key($document->openapi->components->schemas->items ?? [], ['Problem' => 0, 'Error' => 0])));
+    }
+
     public function testListsWhatTheSchemasCouldNotSay(): void
     {
         $document = (new DocumentBuilder(new Info('Shop', '1')))->build([
@@ -564,7 +790,7 @@ final class DocumentBuilderTest extends TestCase
                 UpdateOrder::class,
                 responses: [
                     new ResponseDescription(200, OrderView::class, $json),
-                    new ResponseDescription(200, ShowOrder::class, $json),
+                    new ResponseDescription(200, Line::class, $json),
                     new ResponseDescription(200, OrderView::class, 'application/xml'),
                     new ResponseDescription(204),
                 ],
@@ -615,5 +841,24 @@ final class DocumentBuilderTest extends TestCase
             (new Builder(...['openapi.json' => $document->openapi]))->prepareToSave(),
             JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
         );
+    }
+
+    /**
+     * The responses of a route as the document has them, by their statuses.
+     *
+     * @param list<ResponseDescription> $responses
+     *
+     * @return array<array-key, mixed>
+     *
+     * @throws JsonException
+     */
+    private static function responses(array $responses): array
+    {
+        /** @var array{'openapi.json': array{paths: array{'/x': array{get: array{responses: array<array-key, mixed>}}}}} $json */
+        $json = json_decode(self::json((new DocumentBuilder(new Info('Shop', '1')))->build([
+            new RouteDescription('/x', ['get'], responses: $responses),
+        ])), true, flags: JSON_THROW_ON_ERROR);
+
+        return $json['openapi.json']['paths']['/x']['get']['responses'];
     }
 }

@@ -337,6 +337,20 @@ $document->notes;        // the rules said that are worth a second look: ReDoS, 
 - **The default of a field** of the class is its `default`: `public int $page = 1` is `"default": 1`, a case of an enum
   its value, a list or a map what is in it. `null` is not written, as `nullable` says it already, nor an object, nor a
   value the type or the `#[In]` of the field refuses.
+- **A response is written as `Output` writes it**: a field of `#[Header]` of its class is a header of the response,
+  required unless the field may be null, one of `#[Cookie]` is named in `Set-Cookie`, one of `#[Body]` is the whole
+  body, and the rest are the body, which a class of headers alone has not:
+
+  ```php
+  final readonly class OrderCreated
+  {
+      public function __construct(
+          public int $id,
+          /** Where the order is. */
+          #[Header('Location')] public string $location,
+      ) {}
+  }
+  ```
 - **summary** and **description** are the route's, which an adapter takes from the PHPDoc of the action: its first
   line and the rest.
 - **The operationId** is the name of the route; when one name makes several operations, the method is added to
