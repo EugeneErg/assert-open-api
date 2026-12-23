@@ -143,7 +143,7 @@ final class SchemaRegistryTest extends TestCase
                 'none' => '{"type":["string","null"]}',
                 'some' => '{"type":["string","null"],"default":"y"}',
                 'status' => '{"type":"string","default":"paid","enum":["new","paid"]}',
-                'since' => '{}',
+                'since' => '{"type":"string"}',
                 'tags' => '{"type":"array","default":["a","b"],"items":{"type":"string"}}',
                 'stock' => '{"type":"object","default":{"a":1}}',
                 'empty' => '{"type":"object","default":{}}',

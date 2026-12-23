@@ -7,7 +7,12 @@ namespace EugeneErg\AssertOpenApi\Tests;
 use EugeneErg\AssertOpenApi\Note;
 use EugeneErg\AssertOpenApi\EcmaPattern;
 use Closure;
+use DateTime;
+use DateTimeImmutable;
+use DateTimeInterface;
 use EugeneErg\Assert\Assert;
+use EugeneErg\Assert\Attributes\Date;
+use EugeneErg\Assert\Attributes\DateTime as DateTimeOf;
 use EugeneErg\Assert\Expressions\Ref;
 use EugeneErg\Assert\Rule;
 use EugeneErg\Assert\Rules\Sequence;
@@ -195,6 +200,33 @@ final class ClassesTest extends TestCase
     {
         self::assertSame('Order', Collector::name(Order::class));
         self::assertSame('stdClass', Collector::name(stdClass::class));
+    }
+
+    /**
+     * A date of a class is a string in JSON, not a condition on an object of PHP.
+     *
+     * @throws JsonException
+     */
+    public function testADateIsAString(): void
+    {
+        $dated = new class (new DateTimeImmutable(), new DateTime()) {
+            public function __construct(
+                #[Date]
+                public DateTimeImmutable $day,
+                #[DateTimeOf]
+                public DateTime $time,
+                public ?DateTimeInterface $any = null,
+            ) {}
+        };
+        $export = (new SchemaExporter())->export(Assert::attributes($dated::class));
+        $schema = self::schema($export);
+
+        self::assertSame([], $export->unexpressed);
+        self::assertSame(
+            ['day' => ['type' => 'string', 'format' => 'date'], 'time' => ['type' => 'string', 'format' => 'date-time']],
+            array_intersect_key(\is_array($schema['properties'] ?? null) ? $schema['properties'] : [], ['day' => 1, 'time' => 1]),
+        );
+        self::assertStringNotContainsString('"if"', json_encode($schema, JSON_THROW_ON_ERROR));
     }
 
     /**
