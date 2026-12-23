@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi;
 
+use DateTimeInterface;
 use SplFileInfo;
 use EugeneErg\Assert\Chain;
 use EugeneErg\Assert\Expressions\Count;
@@ -193,9 +194,9 @@ final class Collector
             return;
         }
 
-        // an enum of attributes: its case if an object, its value otherwise; JSON has no cases, only values
+        // an enum or a date of attributes: itself if an object, its value otherwise; JSON has no objects of PHP, only values
         if ($when->else !== null && $condition instanceof Predicate && $condition->code === 'type' && $condition->options === ['type' => 'object']
-            && $when->then instanceof Predicate && $when->then->code === 'type' && \is_string($enum = $when->then->options['type'] ?? null) && enum_exists($enum)) {
+            && $when->then instanceof Predicate && $when->then->code === 'type' && \is_string($made = $when->then->options['type'] ?? null) && (enum_exists($made) || is_a($made, DateTimeInterface::class, true))) {
             $this->visit($when->else, $node, $scope);
 
             return;
