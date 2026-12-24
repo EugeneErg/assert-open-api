@@ -100,6 +100,10 @@ final class SchemaExporterTest extends TestCase
 
         yield 'object' => [static fn(): Rule => Assert::isObject(Assert::value()), ['type' => 'object']];
 
+        yield 'list' => [static fn(): Rule => Assert::isList(Assert::value()), ['type' => 'array']];
+
+        yield 'array that is a list' => [static fn(): Rule => Assert::that(Assert::value())->isArray()->isList(), ['type' => 'array']];
+
         yield 'array: a list or a map' => [
             static fn(): Rule => Assert::isArray(Assert::value()),
             ['anyOf' => [['type' => 'array'], ['type' => 'object']]],

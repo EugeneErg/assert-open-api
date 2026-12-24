@@ -44,6 +44,7 @@ final class Collector
         'string' => ['string'],
         'bool' => ['boolean'],
         'array' => ['array', 'object'],
+        'list' => ['array'],
         'iterable' => ['array', 'object'],
         'object' => ['object'],
         'null' => ['null'],
