@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace EugeneErg\AssertOpenApi;
 
 use EugeneErg\Assert\Chain;
+use EugeneErg\Assert\Expressions\ByteLength;
 use EugeneErg\Assert\Expressions\Count;
 use EugeneErg\Assert\Expressions\Expression;
+use EugeneErg\Assert\Expressions\FileSize;
+use EugeneErg\Assert\Expressions\ImageSide;
 use EugeneErg\Assert\Expressions\Length;
 use EugeneErg\Assert\Expressions\Literal;
 use EugeneErg\Assert\Expressions\Ref;
@@ -39,6 +42,7 @@ final readonly class RulePrinter
         'bool' => 'isBool',
         'null' => 'isNull',
         'array' => 'isArray',
+        'list' => 'isList',
         'object' => 'isObject',
         'iterable' => 'isIterable',
         'callable' => 'isCallable',
@@ -54,9 +58,13 @@ final readonly class RulePrinter
         'url' => ['schemes' => ['http', 'https']],
         'dateFormat' => ['format' => null],
         'ip' => ['version' => null],
+        'cidr' => ['version' => null],
+        'encoding' => ['encoding' => 'UTF-8'],
         'alpha' => ['unicode' => false],
         'alphanumeric' => ['unicode' => false],
         'isbn' => ['type' => null],
+        'mimeType' => ['types' => null],
+        'extension' => ['extensions' => null],
         'isA' => ['allowString' => false],
         'isSubclassOf' => ['allowString' => false],
     ];
@@ -68,7 +76,7 @@ final readonly class RulePrinter
         'hostname', 'uri', 'uriReference', 'date', 'dateTime', 'time', 'duration', 'jsonPointer', 'json', 'base64', 'ulid',
         'macAddress', 'timezone', 'digits', 'lowercase', 'uppercase', 'blank', 'slug', 'hexColor', 'semver',
         'startsWith', 'endsWith', 'contains', 'multipleOf', 'unique',
-        'countryCode', 'currencyCode', 'languageCode', 'iban', 'luhn',
+        'countryCode', 'currencyCode', 'languageCode', 'iban', 'bic', 'luhn',
     ];
 
     /**
@@ -160,8 +168,17 @@ final readonly class RulePrinter
         if ($predicate instanceof Predicate) {
             $of = self::subject($predicate);
 
-            // ->length() and ->count() turn the chain to the measure of the value, once
-            foreach (['length' => new Length($root), 'count' => new Count($root)] as $measure => $measured) {
+            $measures = [
+                'length' => new Length($root),
+                'byteLength' => new ByteLength($root),
+                'count' => new Count($root),
+                'fileSize' => new FileSize($root),
+                'imageWidth' => new ImageSide($root, 'width'),
+                'imageHeight' => new ImageSide($root, 'height'),
+            ];
+
+            // ->length() and the like turn the chain to the measure of the value, once
+            foreach ($measures as $measure => $measured) {
                 if (self::same($subject, $root) && self::same($of, $measured)) {
                     [$code, $subject] = [$code->chain(Code::call($measure)), $measured];
                 }
@@ -262,7 +279,10 @@ final readonly class RulePrinter
         return match (true) {
             $expression instanceof Literal => self::value($expression->value),
             $expression instanceof Length => Code::call('Assert::length', self::expression($expression->of)),
+            $expression instanceof ByteLength => Code::call('Assert::byteLength', self::expression($expression->of)),
             $expression instanceof Count => Code::call('Assert::count', self::expression($expression->of)),
+            $expression instanceof FileSize => Code::call('Assert::fileSize', self::expression($expression->of)),
+            $expression instanceof ImageSide => Code::call($expression->side === 'width' ? 'Assert::imageWidth' : 'Assert::imageHeight', self::expression($expression->of)),
             $expression instanceof Ref && $expression->level === 0 => Code::call($expression->path === [] ? 'Assert::value' : 'Assert::ref', ...array_map(self::value(...), $expression->path)),
             $expression instanceof Ref => Code::call('Assert::parent', ...array_map(self::value(...), $expression->level === 1 && $expression->path === [] ? [] : [$expression->level, ...$expression->path])),
             default => throw new LogicException(\sprintf('An expression of class %s has no code to print.', $expression::class)),

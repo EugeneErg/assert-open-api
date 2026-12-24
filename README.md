@@ -46,7 +46,7 @@ The schema, put into a document of eugene-erg/open-api, comes out as OpenAPI 3.0
 
 | Assert | Schema |
 | --- | --- |
-| `isString`, `isInt`, `isFloat`, `isBool`, `isNull`, `isArray`, `type('int\|null')` | `type`; an array is an array or an object, decided by `each` or by its keys |
+| `isString`, `isInt`, `isFloat`, `isBool`, `isNull`, `isArray`, `isList`, `type('int\|null')` | `type`; an array is an array or an object, decided by `each` or by its keys, and a list is an array |
 | `lessThan`, `greaterThanOrEqual`, `between` | `minimum`, `exclusiveMaximum`... |
 | the same on `length()` / `count()` | `minLength`, `maxItems`, `minProperties`... |
 | `notEmpty` | `minLength: 1`, `minItems: 1`, `minProperties: 1` |

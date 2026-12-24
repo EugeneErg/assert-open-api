@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi\Tests;
 
+use ReflectionMethod;
+use ReflectionClass;
 use Closure;
 use EugeneErg\Assert\Assert;
 use EugeneErg\Assert\Context;
@@ -169,6 +171,38 @@ final class RulePrinterTest extends TestCase
         yield 'iban' => [static fn(): Rule => Assert::iban(Assert::value()), 'Assert::iban(Assert::value())'];
 
         yield 'luhn' => [static fn(): Rule => Assert::luhn(Assert::value()), 'Assert::luhn(Assert::value())'];
+
+        yield 'isList' => [static fn(): Rule => Assert::isList(Assert::value()), 'Assert::isList(Assert::value())'];
+
+        yield 'bic' => [static fn(): Rule => Assert::bic(Assert::value()), 'Assert::bic(Assert::value())'];
+
+        yield 'cidr' => [static fn(): Rule => Assert::cidr(Assert::value()), 'Assert::cidr(Assert::value())'];
+
+        yield 'cidr, version' => [static fn(): Rule => Assert::cidr(Assert::value(), 6), 'Assert::cidr(Assert::value(), 6)'];
+
+        yield 'encoding' => [static fn(): Rule => Assert::encoding(Assert::value()), 'Assert::encoding(Assert::value())'];
+
+        yield 'encoding, another' => [static fn(): Rule => Assert::encoding(Assert::value(), 'ASCII'), "Assert::encoding(Assert::value(), 'ASCII')"];
+
+        yield 'mimeType' => [static fn(): Rule => Assert::mimeType(Assert::value(), ['image/*']), "Assert::mimeType(Assert::value(), ['image/*'])"];
+
+        yield 'extension' => [static fn(): Rule => Assert::extension(Assert::value(), ['png']), "Assert::extension(Assert::value(), ['png'])"];
+
+        yield 'byteLength' => [static fn(): Rule => Assert::lessThan(Assert::byteLength(Assert::value()), 5), 'Assert::lessThan(Assert::byteLength(Assert::value()), 5)'];
+
+        yield 'fileSize' => [static fn(): Rule => Assert::lessThan(Assert::fileSize(Assert::value()), 5), 'Assert::lessThan(Assert::fileSize(Assert::value()), 5)'];
+
+        yield 'imageWidth' => [static fn(): Rule => Assert::lessThan(Assert::imageWidth(Assert::value()), 5), 'Assert::lessThan(Assert::imageWidth(Assert::value()), 5)'];
+
+        yield 'imageHeight' => [static fn(): Rule => Assert::lessThan(Assert::imageHeight(Assert::value()), 5), 'Assert::lessThan(Assert::imageHeight(Assert::value()), 5)'];
+
+        yield 'byteLength in a chain' => [static fn(): Rule => Assert::key('a')->byteLength()->lessThan(5)->greaterThan(1), "Assert::key('a')->byteLength()->lessThan(5)->greaterThan(1)"];
+
+        yield 'fileSize in a chain' => [static fn(): Rule => Assert::key('a')->fileSize()->lessThan(5)->greaterThan(1), "Assert::key('a')->fileSize()->lessThan(5)->greaterThan(1)"];
+
+        yield 'imageWidth in a chain' => [static fn(): Rule => Assert::key('a')->imageWidth()->lessThan(5)->greaterThan(1), "Assert::key('a')->imageWidth()->lessThan(5)->greaterThan(1)"];
+
+        yield 'imageHeight in a chain' => [static fn(): Rule => Assert::key('a')->imageHeight()->lessThan(5)->greaterThan(1), "Assert::key('a')->imageHeight()->lessThan(5)->greaterThan(1)"];
 
         yield 'ip' => [static fn(): Rule => Assert::ip(Assert::value()), 'Assert::ip(Assert::value())'];
 
@@ -570,5 +604,34 @@ final class RulePrinterTest extends TestCase
         self::assertInstanceOf(Rule::class, $rule);
 
         return $rule;
+    }
+
+    /**
+     * A rule that is new in Assert is noticed here.
+     */
+    public function testEveryRuleOfAssertHasCode(): void
+    {
+        $arguments = ['between' => [1, 2], 'callback' => [static fn(): bool => true], 'dateFormat' => ['Y'], 'extension' => [['a']], 'in' => [[1]], 'instanceOf' => ['stdClass'], 'isA' => ['stdClass'], 'isSubclassOf' => ['stdClass'], 'mimeType' => [['a/b']], 'type' => ['int'], 'exists' => []];
+        $one = ['contains', 'endsWith', 'equal', 'greaterThan', 'greaterThanOrEqual', 'lessThan', 'lessThanOrEqual', 'multipleOf', 'regex', 'startsWith'];
+        $without = [];
+
+        foreach ((new ReflectionClass(Assert::class))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+            $name = $method->getName();
+
+            if ((string) $method->getReturnType() !== Predicate::class) {
+                continue;
+            }
+
+            $rule = $method->invoke(null, Assert::value(), ...($arguments[$name] ?? (\in_array($name, $one, true) ? [$name === 'multipleOf' ? 2 : '/1/'] : [])));
+            self::assertInstanceOf(Predicate::class, $rule);
+
+            try {
+                (new RulePrinter())->print($rule);
+            } catch (LogicException) {
+                $without[] = $name;
+            }
+        }
+
+        self::assertSame(['callback'], $without);
     }
 }
