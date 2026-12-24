@@ -10,6 +10,7 @@ use EugeneErg\Assert\Assert;
 use EugeneErg\Assert\Context;
 use EugeneErg\Assert\Expressions\Literal;
 use EugeneErg\Assert\Rule;
+use EugeneErg\Assert\Rules\Makes;
 use EugeneErg\Assert\Rules\Predicate;
 use EugeneErg\Assert\Rules\Sequence;
 use EugeneErg\AssertOpenApi\Collector;
@@ -770,6 +771,12 @@ final class SchemaExporterTest extends TestCase
         yield 'a rule without null among the choices' => [
             static fn(): Rule => Assert::in(Assert::ref('a'), [1, 2]),
             self::object(['a' => ['type' => 'integer', 'enum' => [1, 2]]], ['a']),
+        ];
+
+        yield 'a value a method may refuse' => [
+            static fn(): Rule => new Makes(Assert::ref('a'), static fn(mixed $value): array => []),
+            self::object(['a' => []]),
+            [['a', 'callback', 'no JSON Schema keyword says it']],
         ];
 
         yield 'a rule the schema cannot say requires nothing' => [
