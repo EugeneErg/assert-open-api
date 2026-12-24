@@ -7,6 +7,7 @@ namespace EugeneErg\AssertOpenApi\Tests;
 use EugeneErg\AssertOpenApi\Note;
 use EugeneErg\AssertOpenApi\EcmaPattern;
 use Closure;
+use Countable;
 use DateTime;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -230,6 +231,59 @@ final class ClassesTest extends TestCase
     }
 
     /**
+     * What a value of a class is read from is the value itself: no JSON is the object.
+     *
+     * @param Closure(): Rule $object
+     *
+     * @throws JsonException
+     */
+    #[DataProvider('provideAnObjectNoJsonBecomesCases')]
+    public function testAnObjectNoJsonBecomes(Closure $object): void
+    {
+        $exporter = new SchemaExporter();
+        $value = Assert::regex(Assert::value(), '/^a/');
+        $export = $exporter->export(Assert::when(Assert::isObject(Assert::value()), $object(), $value));
+
+        self::assertSame(self::schema($exporter->export($value)), self::schema($export));
+        self::assertSame([], $export->unexpressed);
+    }
+
+    /**
+     * @return iterable<string, array{Closure(): Rule}>
+     */
+    public static function provideAnObjectNoJsonBecomesCases(): iterable
+    {
+        yield 'a class' => [static fn(): Rule => Assert::instanceOf(Assert::value(), self::class)];
+
+        yield 'an interface' => [static fn(): Rule => Assert::instanceOf(Assert::value(), Countable::class)];
+
+        yield 'the attributes of a class' => [static fn(): Rule => Assert::attributes(Line::class)];
+
+        yield 'what is read itself' => [static fn(): Rule => Assert::when(Assert::isObject(Assert::value()), Assert::instanceOf(Assert::value(), self::class), Assert::isInt(Assert::value()))];
+    }
+
+    /**
+     * A class with a constructor and a method that reads a value takes either.
+     *
+     * @throws JsonException
+     */
+    public function testAClassOrAValueItIsReadFrom(): void
+    {
+        $class = Assert::attributes(Line::class);
+        $value = Assert::regex(Assert::value(), '/^a/');
+        $exporter = new SchemaExporter();
+
+        self::assertSame(
+            self::schema($exporter->export(Assert::any($class, $value))),
+            self::schema($exporter->export(Assert::when(Assert::type(Assert::value(), 'array|object'), $class, $value))),
+        );
+        // with nothing else, or another rule, it is a condition
+        foreach ([Assert::when(Assert::type(Assert::value(), 'array|object'), $class), Assert::when(Assert::type(Assert::value(), 'array|object'), Assert::unique(Assert::value()), $value)] as $rule) {
+            self::assertStringContainsString('"if"', json_encode(self::schema($exporter->export($rule)), JSON_THROW_ON_ERROR));
+        }
+    }
+
+    /**
      * A rule like the one of an enum, but not it, stays a condition.
      *
      * @param Closure(): Rule $rule
@@ -265,6 +319,8 @@ final class ClassesTest extends TestCase
         yield 'then of its own' => [static fn(): Rule => Assert::when(Assert::isObject($value()), new Sequence($enum()), $values())];
 
         yield 'then of another rule' => [static fn(): Rule => Assert::when(Assert::isObject($value()), Assert::exists($value()), $values())];
+
+        yield 'then of no class' => [static fn(): Rule => Assert::when(Assert::isObject($value()), Assert::isInt($value()), $values())];
 
         yield 'then of a class' => [static fn(): Rule => Assert::when(Assert::isObject($value()), Assert::instanceOf($value(), stdClass::class), $values())];
     }
