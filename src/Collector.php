@@ -6,6 +6,7 @@ namespace EugeneErg\AssertOpenApi;
 
 use SplFileInfo;
 use stdClass;
+use EugeneErg\Assert\Assert;
 use EugeneErg\Assert\Chain;
 use EugeneErg\Assert\Expressions\Count;
 use EugeneErg\Assert\Expressions\Expression;
@@ -18,6 +19,7 @@ use EugeneErg\Assert\Rules\AnyOf;
 use EugeneErg\Assert\Rules\Each;
 use EugeneErg\Assert\Rules\EachKey;
 use EugeneErg\Assert\Rules\Keys;
+use EugeneErg\Assert\Rules\Makes;
 use EugeneErg\Assert\Rules\Nested;
 use EugeneErg\Assert\Rules\Not;
 use EugeneErg\Assert\Rules\Predicate;
@@ -107,6 +109,8 @@ final class Collector
             $rule instanceof Keys => $this->keys($rule, $node, $scope),
             $rule instanceof Nested => $this->nested($rule, $node, $scope),
             $rule instanceof Predicate => $this->predicate($rule, $node, $scope),
+            // what a method of #[FromData] refuses only its code tells, as of any callback; nothing is run here
+            $rule instanceof Makes => $this->predicate(Assert::callback($rule->subject, \boolval(...)), $node, $scope),
             default => $this->skip($scope->label([]), $rule::class, 'a rule of its own'),
         };
     }
