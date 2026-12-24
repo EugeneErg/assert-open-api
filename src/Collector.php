@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace EugeneErg\AssertOpenApi;
 
-use DateTimeInterface;
 use SplFileInfo;
+use stdClass;
 use EugeneErg\Assert\Chain;
 use EugeneErg\Assert\Expressions\Count;
 use EugeneErg\Assert\Expressions\Expression;
@@ -182,6 +182,21 @@ final class Collector
         }
     }
 
+    /**
+     * Whether the rule wants an object no JSON becomes: of an enum, a date or a class, and not any object at all.
+     */
+    private static function isMade(Rule $rule): bool
+    {
+        if ($rule instanceof When) {
+            return self::isMade($rule->then);
+        }
+
+        $class = $rule instanceof Predicate && $rule->code === 'type' ? $rule->options['type'] ?? null : null;
+
+        return $rule instanceof Nested
+            || (\is_string($class) && $class !== stdClass::class && (class_exists($class) || interface_exists($class)));
+    }
+
     private function when(When $when, Shape $node, Scope $scope): void
     {
         $condition = $when->condition;
@@ -194,10 +209,18 @@ final class Collector
             return;
         }
 
-        // an enum or a date of attributes: itself if an object, its value otherwise; JSON has no objects of PHP, only values
-        if ($when->else !== null && $condition instanceof Predicate && $condition->code === 'type' && $condition->options === ['type' => 'object']
-            && $when->then instanceof Predicate && $when->then->code === 'type' && \is_string($made = $when->then->options['type'] ?? null) && (enum_exists($made) || is_a($made, DateTimeInterface::class, true))) {
+        $type = $condition instanceof Predicate && $condition->code === 'type' ? $condition->options : null;
+
+        // what a class of attributes makes of a value: itself if it is made already, the value otherwise
+        if ($when->else !== null && $type === ['type' => 'object'] && self::isMade($when->then)) {
             $this->visit($when->else, $node, $scope);
+
+            return;
+        }
+
+        // a class with a method of #[FromData]: its properties, or the value the method takes
+        if ($when->else !== null && $type === ['type' => 'array|object'] && $when->then instanceof Nested) {
+            $this->visit(new AnyOf($when->then, $when->else), $node, $scope);
 
             return;
         }
