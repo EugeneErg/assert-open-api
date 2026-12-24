@@ -26,14 +26,14 @@ use EugeneErg\Assert\Violation;
 #[CoversClass(PcrePattern::class)]
 final class DtoPrinterTest extends TestCase
 {
-    private const string NAMESPACE = 'EugeneErg\AssertOpenApi\Tests\Generated';
+    private const string GENERATED = 'EugeneErg\AssertOpenApi\Tests\Generated';
 
     /**
      * The classes in tests/Generated are what the printer writes for the shop.
      */
     public function testTheShop(): void
     {
-        $classes = $this->print((string) file_get_contents(__DIR__ . '/Fixtures/dto/shop.json'), self::NAMESPACE);
+        $classes = $this->print((string) file_get_contents(__DIR__ . '/Fixtures/dto/shop.json'), self::GENERATED);
 
         self::assertSame(['Order', 'Line', 'Status', 'Category', 'OrderAddress', 'OrderKind'], array_keys($classes));
 
