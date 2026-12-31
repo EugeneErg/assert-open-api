@@ -279,6 +279,33 @@ new RouteDescription(
 );
 ```
 
+What the route has of its action rather than of the router, `Http\ActionDescription` reads for the adapter: the
+request, the media types it comes in (`multipart/form-data` for a class with a file, and for no other), the
+responses — the declared ones and a `Problem` for each failure in `@throws` — the tag and the PHPDoc.
+
+```php
+$action = ActionDescription::of(
+    $method,                       // ReflectionFunctionAbstract: a method of a controller, or a closure
+    [Response::class],             // the replies of the framework, which are not data
+    $reader->consumes(),
+    $writer->produces(),
+);
+
+if ($action !== null) {            // null: it declares no answer, and its route is not of this library
+    $routes = $action->routes(
+        ['/blog/{page}', '/blog'], // a RouteDescription for each path
+        ['get', 'head'],           // HEAD beside GET is left out
+        'blog',
+        ['page' => '{^(?:\d+)$}sDu'],  // each path takes the patterns of its own variables
+        $access,                   // read once the action is known to be ours
+        ErrorFormat::Problem,
+        remarks: [],               // paragraphs to add to the description
+    );
+}
+```
+
+`Http\Described` is what an adapter returns: the routes, and a warning for each it could not describe.
+
 The bridge turns the descriptions into the operations of a document. A description checks what it is given and
 refuses a template of the router, a method it does not know (`query` is of OpenAPI 3.2), a request class without
 `#[FromRequest]`, a field of the path the template has no variable for, a body with no media type to come in, and
@@ -377,6 +404,13 @@ $merged = (new DocumentMerger())->merge($document, file_get_contents('legacy.jso
 (new DocumentFile('openapi.json'))->write($merged);  // or ->encode(new JsonEncoder())
 $merged->replaced;  // ['GET /orders/{order}', 'components.schemas.OrderView']: what of the base is gone
 $merged->warnings;  // what the merge had to decide
+```
+
+For a command that has the path of the base, `Http\BaseDocument` is the same over a file: JSON or, by its name,
+YAML, read by ext-yaml or else by symfony/yaml. It refuses the document that is being written as its own base.
+
+```php
+$merged = (new BaseDocument('legacy.yaml'))->merge($document, 'openapi.yaml');
 ```
 
 - **An operation of the routes replaces the base's** of the same method and path, the names of the variables
