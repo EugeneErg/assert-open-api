@@ -56,7 +56,7 @@ final class ActionDescriptionTest extends TestCase
             ['/orders/{id}/{page}', '/orders/{id}'],
             ['head', 'get', 'post'],
             'orders.show',
-            ['id' => '{^(?:\d+)$}sDu', 'page' => '{^(?:[a-z]+)$}sDu', 'i' => '{^(?:x)$}sDu'],
+            ['id' => '{^(?:\d+)$}sDu', 'page' => '{^(?:[a-z]+)$}sDu', 'i' => '{^(?:x)$}sDu', 'd' => '{^(?:y)$}sDu'],
             $access,
             ErrorFormat::Laravel,
             ['Open to addresses inside.', 'And to others.'],
